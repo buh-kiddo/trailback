@@ -1,0 +1,84 @@
+# 2. Architecture
+
+## Layers
+
+```mermaid
+flowchart TD
+  UI["screens/ + components/<br/>React UI"] --> Hooks["hooks/<br/>useRecording, useReturnNavigation"]
+  Hooks --> Domain["domain/<br/>pure TypeScript logic"]
+  Hooks --> Services["services/<br/>GPS, storage, speech, wake lock"]
+  Services -. "implements" .-> Ports["LocationSource / TripRepository interfaces"]
+```
+
+Dependencies point one way only: the UI knows about hooks, hooks know about the domain and services, and the **domain depends on nothing**: no React, no browser APIs. That gives three benefits:
+
+1. **Testable.** All of the routing logic is unit-tested in plain Node, with no browser.
+2. **Replaceable edges.** GPS comes through a `LocationSource` interface. Today there are two implementations: the browser's Geolocation API and a simulator for demo mode. A native background-location plugin can be added as a third without changing the logic. Storage works the same way through `TripRepository`.
+3. **Portable.** The domain folder can be reused unchanged in a React Native or Capacitor app.
+
+## Data model
+
+```ts
+Trip {
+  schemaVersion: 1
+  id, name, startedAt, endedAt, distanceM
+  points: TrackPoint[]   // { lat, lng, t, accuracy }, in recorded order
+  stops:  Stop[]         // { id, label: "A", name: "Office", lat, lng, t, pointIndex }
+}
+```
+
+`schemaVersion` exists so that saved trips can be migrated if the format changes. Old data must always still load.
+
+## Recording: what happens to each GPS fix
+
+```mermaid
+flowchart LR
+  F[GPS fix] --> A{accuracy ≤ 50 m?}
+  A -- no --> X1[show on map only]
+  A -- yes --> B{moved ≥ max 4 m, 0.4 × accuracy?}
+  B -- no --> X2[ignore: standing still / jitter]
+  B -- yes --> C{speed ≤ 70 m/s?}
+  C -- no --> X3[ignore: GPS glitch]
+  C -- yes --> K[keep point, add distance]
+  K --> D[every 5 points: save draft]
+```
+
+- The first kept point becomes stop **A**.
+- On **Finish**, if the last marked stop is more than 25 m from where you are, the finishing point is added as the final stop, so the way back always has a clear start.
+- A **draft** is saved every 5 points. If the app is closed mid-trip, the next launch offers to recover it.
+
+Code: `src/domain/recorder.ts`.
+
+## The way back: how guidance is computed
+
+Built once when the user taps **Take me back** (`src/domain/returnRoute.ts`):
+
+1. **Reverse** the recorded points.
+2. **Resample** to an even 8 m spacing. Raw GPS is dense when stationary and sparse at speed; even spacing makes turn detection and progress work the same for walking and driving.
+3. **Cumulative distance** for every point, so any position can be expressed as "metres along the route".
+4. **Place stops** on the route by nearest point, in the order they will be passed.
+5. **Detect turns**: at each point, compare the bearing of the 16 m before it with the 16 m after it. A change of 35° or more is a turn. Neighbouring detections of the same bend are merged, keeping the sharpest. Turns are graded *keep* (35–55°), *turn* (55–100°), *sharp* (100–150°) and *U-turn* (over 150°).
+
+Run on every GPS fix (`src/domain/guidance.ts`):
+
+1. **Locate** the user: project the fix onto route segments, searching first from 15 segments behind to 60 ahead of the last known position. Searching locally stops the tracker jumping to another part of a route that crosses itself. If nothing local is within 50 m, search the whole route.
+2. **Progress** = distance along the route at the projected point; **remaining** = total − progress.
+3. **Off route** if the distance to the path is more than 35 m (widened up to 60 m when GPS accuracy is poor).
+4. **Arrow**: on route, it points at the path about 24 m ahead, which smooths out GPS wobble. Off route, it points straight back to the nearest spot on the path.
+5. **Arrived** when on route with 25 m or less remaining.
+
+Voice prompts (`src/domain/announcer.ts`) are decided by a pure function that remembers what it has said, so each prompt is spoken once: an early warning about 120 m before a turn, "now" at 25 m, "Passing C" at each stop, an off-route warning (repeatable after rejoining), and arrival.
+
+## Platform features used
+
+| Feature | Used for | If unavailable |
+|---|---|---|
+| Geolocation (`watchPosition`, high accuracy) | GPS | Clear error message; demo still works |
+| Screen Wake Lock | Keep screen on so GPS continues | Note on screen asks the user to keep it on |
+| Speech synthesis | Voice prompts | Silent; on-screen guidance continues |
+| Service worker | Open offline; cache viewed map tiles | Works online only |
+| localStorage | Trips and draft | In-memory fallback for the session (e.g. private browsing) |
+
+## Tuning values
+
+All thresholds are named constants at the top of the files they belong to (`TRACK_FILTER`, `GUIDANCE`, `RETURN_STEP_M`, …), so field testing can adjust them in one place.

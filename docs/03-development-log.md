@@ -1,0 +1,106 @@
+# 3. Development log
+
+A step-by-step record of how Trailback was built, so anyone can follow the reasoning or repeat the process.
+
+## 16 December 2026: v0.1
+
+### Step 1: Define the problem
+
+Requirement as given: *"An app that records a drive, ride or walk from point A through B and C to D. When the person is done, they want to move from D back to A the way they came."*
+
+Turned into user stories and scope: see [01-product-brief.md](01-product-brief.md). Key interpretation: "the way they came" means **the recorded path itself**, not a computed road route. The app must therefore record a GPS track and guide along it in reverse.
+
+### Step 2: Throwaway prototype
+
+A single HTML file was built first to prove the idea: record with `watchPosition`, mark stops, reverse the track, guide with an arrow. It confirmed the approach and showed that phones only allow GPS on **https** pages. That fact shaped the hosting decision (Step 9). The prototype was then set aside and the app rebuilt properly as described below.
+
+### Step 3: Choose the platform and stack
+
+Compared a web app (PWA), React Native/Expo, and native/Flutter against "testable on a phone today from a link" and "background GPS later". Chose a **TypeScript + React + Vite PWA**, with GPS behind an interface so a native wrapper can add background tracking later. Recorded in [ADR 0001](decisions/0001-installable-web-app-with-react-typescript-vite.md).
+
+### Step 4: Set up the project
+
+- `package.json` with scripts: `dev`, `build`, `typecheck`, `test`, `lint`, `format`, `check`.
+- `tsconfig.json` in **strict** mode, plus `noUncheckedIndexedAccess` (array lookups may be `undefined`) and `verbatimModuleSyntax`.
+- `vite.config.ts` with relative asset paths for GitHub Pages.
+- ESLint (TypeScript and React Hooks rules), Prettier, `.editorconfig`, `.gitattributes` (consistent line endings across Windows and other systems), `.nvmrc`.
+- Folder layout by responsibility: `domain/`, `services/`, `hooks/`, `components/`, `screens/`. See [02-architecture.md](02-architecture.md).
+
+### Step 5: Domain logic, test-first in spirit
+
+Written as pure functions with no browser dependencies ([ADR 0002](decisions/0002-pure-domain-and-ports.md)):
+
+| File | Responsibility |
+|---|---|
+| `types.ts` | Data model: `Fix`, `TrackPoint`, `Stop`, `Trip` |
+| `geo.ts` | Distance (haversine), bearing, angle difference, point-to-segment projection, compass names |
+| `route.ts` | Resampling to even spacing, cumulative distance, nearest point |
+| `recorder.ts` | GPS filtering (accuracy, jitter, glitches), stops A/B/C…, finishing a trip |
+| `returnRoute.ts` | Reversing the trip, placing stops, detecting and grading turns |
+| `guidance.ts` | Locating the user on the route, off-route detection, arrow direction, on-screen text |
+| `announcer.ts` | Which voice prompts are due, each said once |
+| `format.ts`, `gpx.ts`, `sampleRoute.ts` | Display formats, GPX export, demo walk |
+
+Tests (`*.test.ts`, run with Node's built-in runner, [ADR 0005](decisions/0005-node-test-runner.md)) cover:
+
+- geometry against known values (one degree of latitude ≈ 111.2 km; cardinal bearings; wrap-around at north)
+- GPS filtering (inaccurate fix, standing-still jitter, impossible jumps)
+- recording, stop labelling, automatic final stop
+- an L-shaped test trip: reversed length, stop order, **exactly one right turn** detected at the corner on the way back
+- progress, off-route detection with the arrow pointing back to the path, arrival
+- voice prompts said once, early and "now"
+- the demo walk producing stops A–D and a navigable return
+- storage: ordering, import validation, corrupt data, draft
+
+**Result: 29 tests, all passing.**
+
+### Step 6: Services (adapters)
+
+- `LocationSource` interface with two implementations: the browser's Geolocation API (`browserLocationSource`, with clear messages for not-https, blocked and timeout) and a `simulatedLocationSource` for demo mode.
+- `TripRepository` over localStorage, with versioned keys, validation and an in-memory fallback ([ADR 0003](decisions/0003-local-storage-behind-a-repository.md)).
+- Device helpers: screen wake lock, speech, vibration, file download. Each fails quietly because none is essential.
+
+### Step 7: User interface
+
+- `MapView`: Leaflet wrapped once in React; layers updated from props ([ADR 0004](decisions/0004-leaflet-and-openstreetmap.md)). Stop names are inserted as text, never HTML.
+- Hooks `useRecording` and `useReturnNavigation` connect location sources to the domain. A ref mirrors state so GPS callbacks always see the latest recording.
+- Screens: **Home** (record, saved trips, demo, backup), **Recording** (distance, time, last stop, Mark stop, Finish), **Way back** (arrow, instruction, distance to A, next stop, % done, voice toggle).
+- A custom bottom-sheet `Dialog` replaces `alert`/`prompt`, which look poor on phones.
+- Design: dark theme for outdoor contrast; red = recording, blue = way back; buttons at least 44–48 px tall; respects reduced-motion and phone safe areas.
+
+### Step 8: Installable and offline
+
+- `manifest.webmanifest` and an app icon (192 and 512 px PNGs rendered from an SVG) so it can be added to the home screen.
+- `sw.js` service worker: app files network-first (updates arrive at once, still opens offline); map tiles cache-first, up to 1,500, so areas already seen still show without signal.
+
+### Step 9: Continuous integration and hosting
+
+- `ci/deploy.yml`, installed by the publish script as `.github/workflows/deploy.yml`: on every push, install, type-check, test and build; on `main`, publish to **GitHub Pages** ([ADR 0006](decisions/0006-github-pages-via-actions.md)).
+- `scripts/publish-to-github.ps1` (Windows; double-click `publish-to-github.cmd`) and `.sh` (macOS/Linux): sign in, pin dependencies, create the repository, commit in logical steps under the owner's own Git identity, enable Pages, push, print the app link.
+
+### Step 10: Verification
+
+- Unit tests: 29 of 29 pass.
+- Type check of the domain, services and tests: clean.
+- The full app was bundled and driven in a phone-sized (390 × 800) headless browser: demo recording (stops B, C, D marked automatically, trip saved), then *Take me back → Simulate* through to "You're back at A", with **no console errors**. During that run the map library was replaced by a stand-in, because packages could not be downloaded in the build environment. The real Leaflet map is first exercised by the GitHub build and on the phone.
+- The tools used to save files onto the computer may not write into `.github` folders, a sensible safeguard. The workflow is therefore kept in `ci/` and put in place by the publish script, which the owner runs.
+- Fix from review: stop captions no longer repeat the letter ("C · C" → "next stop · 240 m").
+
+### Open items after v0.1
+
+- Commit `package-lock.json` (created by the publish script's `npm install`) so builds use exact versions.
+- Run `npm run lint` locally once dependencies are installed.
+- Field test using the checklist in [04-testing-on-your-phone.md](04-testing-on-your-phone.md), then tune thresholds.
+
+## 16 December 2026 (evening): v0.2 visual redesign
+
+Request: make it look like a modern app.
+
+1. **Layout.** The map now fills the whole screen. Controls float above it: a brand pill and GPS chip at the top, and a frosted-glass bottom sheet (a side panel on wide screens). A locate button sits above the sheet while recording or navigating.
+2. **Theme.** New colour tokens in `styles.css` with light and dark variants, chosen automatically by `prefers-color-scheme`. Red/orange gradient means recording, blue means the way back, green marks the start (A). Inter typeface; tabular figures so numbers don't jump.
+3. **Map.** CARTO Voyager / Dark Matter tiles (amendment to [ADR 0004](decisions/0004-leaflet-and-openstreetmap.md)). Lines drawn twice, a white casing under a coloured line, as in commercial navigation apps. Stop pins are filled circles; the current position is a pulsing dot.
+4. **Way back.** A turn-by-turn banner (`NavBanner`) shows the manoeuvre icon (keep, turn, sharp, U-turn, left/right), the distance to it and the instruction. Off route it turns red and the arrow points back to the path; on arrival it turns green. The sheet shows the distance left, a progress bar with stop markers, voice and End controls, and an arrival summary.
+5. **Recording.** A REC pill with a pulsing dot and timer; the sheet shows distance, time, stop count and a timeline of stops with the next letter waiting.
+6. **Trips.** Cards with a drawing of the route (`RouteThumbnail`, start green, end red), stop badges and a clear *Take me back* button.
+7. **Icons.** A small inline SVG icon set (`Icon.tsx`), so no icon font or images are downloaded.
+8. **Checked** in a phone-sized browser in light and dark mode through demo recording → saved trip → simulated way back → arrival: no errors. Fixes from that review: brand spacing, trip-card layout (names were cut off), stat numbers wrapping, map fitting under the banner. 29 unit tests still pass; the domain logic was not changed.

@@ -1,0 +1,86 @@
+# 4. Testing on your phone
+
+Phones only share GPS with web pages served over **https**. The simplest way to get an https link is GitHub Pages, which this project is set up for: every push to `main` is checked and published automatically.
+
+## Option A — GitHub Pages (recommended)
+
+### One-time publish (Windows)
+
+You need:
+
+- **Git**: <https://git-scm.com/download/win>
+- **GitHub CLI**: <https://cli.github.com> (or `winget install GitHub.cli`)
+- a GitHub account
+- *(optional)* **Node.js 22**: <https://nodejs.org>, so the exact package versions get pinned
+
+Then double-click **`scripts\publish-to-github.cmd`** in the project folder, or run it from PowerShell in the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\publish-to-github.ps1
+```
+
+The script signs you in to GitHub (a browser window opens the first time), creates a public repository called `trailback`, switches on GitHub Pages and pushes the code. It ends by printing two links:
+
+- **Build progress**: `https://github.com/<you>/trailback/actions`. Wait for the green tick (about 2 minutes).
+- **App link**: `https://<you>.github.io/trailback/`. Open this on your phone.
+
+### Updating later
+
+```powershell
+git add -A
+git commit -m "describe the change"
+git push
+```
+
+GitHub runs the type check, the tests and the build. If they pass, the new version goes live at the same link within a couple of minutes.
+
+### Doing it by hand instead of the script
+
+1. Create an empty **public** repository on github.com named `trailback`.
+2. Repository → **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. In the project folder:
+   ```bash
+   mkdir -p .github/workflows && cp ci/deploy.yml .github/workflows/
+   git init -b main && git add -A && git commit -m "Initial version"
+   git remote add origin https://github.com/<you>/trailback.git
+   git push -u origin main
+   ```
+
+## Option B — your computer on the same Wi-Fi (developers)
+
+`npm run dev` prints a Network address such as `http://192.168.1.20:5173`. The app opens on a phone at that address, but **GPS will be blocked** because it is not https. Demo mode works, so this is useful for checking layout and flows quickly. For real GPS on a development build, use a tunnel that provides https (for example `cloudflared tunnel --url http://localhost:5173`).
+
+## On the phone
+
+1. Open the app link in **Chrome** (Android) or **Safari** (iPhone).
+2. Add it to the home screen: Chrome menu → **Add to Home screen / Install app**; Safari Share → **Add to Home Screen**. It then opens full-screen like an app.
+3. The first time you tap **Start recording**, allow location access. Choose **precise** location if asked.
+
+## Field-test checklist
+
+Do a first run on foot somewhere familiar, then by car or motorbike.
+
+| # | Check | Pass? |
+|---|---|---|
+| 1 | Demo: record a walk, then *Take me back → Simulate*. Guidance runs to "You're back at A". | |
+| 2 | Start recording. The GPS badge turns green or amber within about 30 s outdoors. | |
+| 3 | The red line follows you; distance and time increase. | |
+| 4 | Mark at least three stops with names; each shows on the map. | |
+| 5 | Close the browser mid-trip, reopen: "Unfinished recording found" is offered. | |
+| 6 | Finish and name the trip; it appears under *Saved trips*. | |
+| 7 | *Take me back → Start*. The route is blue, from your last stop to A. | |
+| 8 | Turn prompts arrive before the turns, on the correct side. | |
+| 9 | Step 50 m off the path: the red off-route warning appears and the arrow points back to the line. | |
+| 10 | Rejoin the path: the warning clears. | |
+| 11 | Stops are announced as you pass them. | |
+| 12 | Arrival at A is announced. | |
+| 13 | Export GPX opens in Google Earth or another GPS app. | |
+| 14 | *Backup → Save backup*, then restore on another phone. | |
+
+Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
+
+## Known phone behaviour
+
+- **Screen lock pauses GPS for web apps.** Keep the screen on. The app asks the phone to keep it awake (Chrome on Android; Safari 16.4 and later).
+- **iPhone voice**: Safari only speaks after a tap on the page; the *Start* tap normally counts.
+- **First fix indoors** can take a minute or fail. Start outdoors.

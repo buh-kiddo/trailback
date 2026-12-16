@@ -1,0 +1,12 @@
+# Architecture decision records
+
+Each file records one significant technical decision: the context, what was decided, and what it costs. New decisions get the next number. A decision that is later changed is not edited; a new record supersedes it.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-installable-web-app-with-react-typescript-vite.md) | Installable web app with React, TypeScript and Vite | Accepted |
+| [0002](0002-pure-domain-and-ports.md) | Pure domain logic behind ports for location and storage | Accepted |
+| [0003](0003-local-storage-behind-a-repository.md) | localStorage behind a repository interface | Accepted |
+| [0004](0004-leaflet-and-openstreetmap.md) | Leaflet with OpenStreetMap tiles | Accepted |
+| [0005](0005-node-test-runner.md) | Node's built-in test runner for unit tests | Accepted |
+| [0006](0006-github-pages-via-actions.md) | GitHub Actions and GitHub Pages for checks and hosting | Accepted |
