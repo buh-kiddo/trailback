@@ -9,6 +9,7 @@ import { RecordingPill, RecordingScreen } from './screens/RecordingScreen.tsx';
 import { NavBanner, ReturnScreen } from './screens/ReturnScreen.tsx';
 import { useRecording } from './hooks/useRecording.ts';
 import { useReturnNavigation } from './hooks/useReturnNavigation.ts';
+import { useLocationPreview } from './hooks/useLocationPreview.ts';
 import { buildReturnRoute } from './domain/returnRoute.ts';
 import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
@@ -17,6 +18,8 @@ import { formatDistance } from './domain/format.ts';
 import type { LatLng, Stop, Trip } from './domain/types.ts';
 import { browserLocationSource } from './services/location/browserLocationSource.ts';
 import { createSimulatedLocationSource } from './services/location/simulatedLocationSource.ts';
+import { locationHelp } from './services/location/locationHelp.ts';
+import type { LocationError } from './services/location/LocationSource.ts';
 import { createTripRepository, type KeyValueStore } from './services/storage/tripRepository.ts';
 import { downloadText, safeFileName } from './services/device.ts';
 
@@ -36,6 +39,7 @@ export function App() {
 
   const recorder = useRecording(repo);
   const nav = useReturnNavigation();
+  const preview = useLocationPreview(browserLocationSource);
 
   const closeDialog = useCallback(() => setDialog(null), []);
   const notify = useCallback((message: string) => setToast(message), []);
@@ -46,6 +50,24 @@ export function App() {
   }, [toast]);
 
   const refreshTrips = useCallback(() => setTrips(repo.list()), [repo]);
+
+  /** Explains how to switch location on, for errors the user has to fix themselves. */
+  const showLocationHelp = useCallback((error: LocationError) => {
+    if (error.kind === 'timeout') return;
+    const help = locationHelp(error);
+    setDialog({ title: help.title, message: help.message, actions: [{ label: 'OK', tone: 'primary' }] });
+  }, []);
+
+  const turnOnGps = () => {
+    setFollow(true);
+    preview.start(showLocationHelp);
+  };
+
+  // A blocked permission while recording or navigating gets the same help.
+  const liveError = recorder.error ?? nav.error;
+  useEffect(() => {
+    if (liveError) showLocationHelp(liveError);
+  }, [liveError, showLocationHelp]);
 
   /** Runs a storage operation and shows a message instead of crashing if it fails. */
   const guarded = useCallback(
@@ -110,6 +132,7 @@ export function App() {
   );
 
   const startLiveRecording = () => {
+    preview.stop();
     setIsDemo(false);
     setFollow(true);
     setMode('recording');
@@ -117,6 +140,7 @@ export function App() {
   };
 
   const startDemoRecording = () => {
+    preview.stop();
     const demo = sampleTrack();
     setIsDemo(true);
     setFollow(true);
@@ -172,6 +196,7 @@ export function App() {
       const source = simulate
         ? createSimulatedLocationSource(jitter(resample(buildReturnRoute(trip).path, 6)))
         : browserLocationSource;
+      preview.stop();
       nav.start(trip, source);
       setReturnTrip(trip);
       setIsDemo(simulate);
@@ -289,8 +314,9 @@ export function App() {
     return { fitKey: undefined };
   }, [mode, recorder.recording, nav.route, nav.progress, returnTrip, selectedTrip]);
 
-  const activeFix = mode === 'recording' ? recorder.lastFix : mode === 'returning' ? nav.lastFix : null;
-  const activeError = mode === 'recording' ? recorder.error : mode === 'returning' ? nav.error : null;
+  const activeFix =
+    mode === 'recording' ? recorder.lastFix : mode === 'returning' ? nav.lastFix : preview.active ? preview.fix : null;
+  const activeError = mode === 'recording' ? recorder.error : mode === 'returning' ? nav.error : preview.error;
   const me = useMemo(
     () => (activeFix ? { position: { lat: activeFix.lat, lng: activeFix.lng }, accuracy: activeFix.accuracy } : null),
     [activeFix],
@@ -306,7 +332,12 @@ export function App() {
         {mode === 'returning' && nav.route ? (
           <NavBanner route={nav.route} progress={nav.progress} error={nav.error} />
         ) : (
-          <GpsBadge fix={activeFix} error={activeError} active={mode !== 'home'} />
+          <GpsBadge
+            fix={activeFix}
+            error={activeError}
+            active={mode !== 'home' || preview.active}
+            onTurnOn={mode === 'home' ? turnOnGps : undefined}
+          />
         )}
       </header>
 

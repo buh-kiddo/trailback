@@ -4,12 +4,12 @@
  * Strategy:
  *  - App files (same origin): network first, falling back to cache, so updates
  *    arrive immediately when online and the app still opens with no signal.
- *  - Map tiles (CARTO basemaps on OpenStreetMap data): cache first, keeping up to MAX_TILES, so areas
+ *  - Map tiles (OpenStreetMap): cache first, keeping up to MAX_TILES, so areas
  *    you have already viewed still show when the connection drops on the way back.
  *
  * Bump CACHE_VERSION to discard old caches after a breaking change.
  */
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const APP_CACHE = `trailback-app-${CACHE_VERSION}`;
 const TILE_CACHE = `trailback-tiles-${CACHE_VERSION}`;
 const MAX_TILES = 1500;
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
 
-  if (url.hostname.endsWith('basemaps.cartocdn.com') || url.hostname.endsWith('tile.openstreetmap.org')) {
+  if (url.hostname.endsWith('tile.openstreetmap.org')) {
     event.respondWith(cacheFirstTile(request));
   } else if (url.origin === self.location.origin) {
     event.respondWith(networkFirst(request));

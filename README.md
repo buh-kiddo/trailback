@@ -31,7 +31,7 @@ GPS on a phone only works over **https**. To test on a phone, use the GitHub Pag
 
 - **TypeScript** with strict settings
 - **React 18** for the interface, **Vite** for building
-- **Leaflet** with **CARTO** basemaps on **OpenStreetMap** data (free, no API key)
+- **Leaflet** with **OpenStreetMap** tiles, styled for light and dark mode (free, no API key)
 - **Node's built-in test runner** for unit tests (no test framework needed)
 - **GitHub Actions** checks every change and publishes to **GitHub Pages**
 
@@ -69,4 +69,4 @@ scripts/       One-step publish to GitHub (Windows and macOS/Linux).
 - **Trips live on one phone.** Use *Backup / restore* to move them.
 - **It follows your recorded path.** It does not know about one-way streets; when driving, use judgement where the road rules differ in the opposite direction.
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors · Basemap © [CARTO](https://carto.com/attributions).
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

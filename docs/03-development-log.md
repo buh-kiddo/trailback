@@ -104,3 +104,12 @@ Request: make it look like a modern app.
 6. **Trips.** Cards with a drawing of the route (`RouteThumbnail`, start green, end red), stop badges and a clear *Take me back* button.
 7. **Icons.** A small inline SVG icon set (`Icon.tsx`), so no icon font or images are downloaded.
 8. **Checked** in a phone-sized browser in light and dark mode through demo recording → saved trip → simulated way back → arrival: no errors. Fixes from that review: brand spacing, trip-card layout (names were cut off), stat numbers wrapping, map fitting under the banner. 29 unit tests still pass; the domain logic was not changed.
+
+## 16 December 2026 (night): v0.2.1 fixes from the first phone test
+
+Reported after publishing to GitHub Pages: (1) the map showed "API key required"; (2) the home screen said "GPS off" with no way to turn it on.
+
+1. **Map:** CARTO basemaps now require an API key. Switched to OpenStreetMap's keyless tiles and kept the modern look with CSS filters, including a dark map at night ([ADR 0004](decisions/0004-leaflet-and-openstreetmap.md), v0.2.1 amendment). Service-worker cache bumped to v3 so no broken tiles are kept.
+2. **GPS:** GPS was only started by *Start recording*, so the home screen's "GPS off" chip was a dead end. It is now a **Turn on GPS** button (`useLocationPreview` hook) that shows your position on the map and triggers the browser's permission prompt before a trip.
+3. **Help when blocked:** `locationHelp.ts` gives step-by-step instructions for Android/Chrome or iPhone/Safari, shown in a dialog whenever location is blocked or unavailable, on the home screen or mid-trip.
+4. **Checked** with location allowed (blue dot, "GPS ±8 m" in green) and blocked (help dialog), plus the full demo flow. One slip was caught in review: an edit had turned every GPS dot red; it was fixed before release.

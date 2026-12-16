@@ -32,15 +32,12 @@ export interface MapViewProps {
 }
 
 /**
- * Basemaps from CARTO, built on OpenStreetMap data: a clean light style by day
- * and a dark style at night, following the phone's appearance setting.
+ * OpenStreetMap's standard tiles: free and keyless. They are restyled in CSS
+ * (`.leaflet-tile-pane` in styles.css) for a softer look, and inverted at night
+ * for a dark map. See ADR 0004.
  */
-const TILES = {
-  light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-  dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-};
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 const NAIROBI: L.LatLngTuple = [-1.2864, 36.8172];
 const toTuple = (p: LatLng): L.LatLngTuple => [p.lat, p.lng];
@@ -75,14 +72,7 @@ export function MapView({ track, route, walked, pins, me, follow, onUserPan, fit
     if (!containerRef.current) return;
     const map = L.map(containerRef.current, { zoomControl: false, attributionControl: true }).setView(NAIROBI, 15);
 
-    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    const tiles = L.tileLayer(scheme.matches ? TILES.dark : TILES.light, {
-      maxZoom: 20,
-      subdomains: 'abcd',
-      attribution: ATTRIBUTION,
-    }).addTo(map);
-    const onSchemeChange = () => tiles.setUrl(scheme.matches ? TILES.dark : TILES.light);
-    scheme.addEventListener('change', onSchemeChange);
+    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
 
     const red = cssVar('--record', '#f0443a');
     const blue = cssVar('--route', '#2f6bff');
@@ -109,7 +99,6 @@ export function MapView({ track, route, walked, pins, me, follow, onUserPan, fit
     map.on('dragstart', () => panHandler.current?.());
     mapRef.current = map;
     return () => {
-      scheme.removeEventListener('change', onSchemeChange);
       map.remove();
       mapRef.current = null;
       layersRef.current = null;

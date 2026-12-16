@@ -109,6 +109,8 @@ button { font: inherit; color: inherit; }
   font-size: 13px; font-weight: 600; color: var(--muted);
 }
 .chip__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.chip--button { border: 1px solid var(--line); cursor: pointer; color: var(--route); font-weight: 700; }
+.chip--button:focus-visible { outline: 3px solid var(--route-2); outline-offset: 2px; }
 .gps--good .chip__dot { background: var(--good); box-shadow: 0 0 0 4px rgb(18 183 106 / 0.18); }
 .gps--fair .chip__dot, .gps--wait .chip__dot { background: var(--warn); box-shadow: 0 0 0 4px rgb(247 144 9 / 0.18); }
 .gps--bad .chip__dot { background: var(--record); box-shadow: 0 0 0 4px rgb(240 68 58 / 0.18); }
@@ -318,6 +320,10 @@ button { font: inherit; color: inherit; }
   animation: ping 2s ease-out infinite;
 }
 
+.leaflet-tile-pane { filter: saturate(0.75) contrast(0.95) brightness(1.03); }
+@media (prefers-color-scheme: dark) {
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.9) saturate(0.55); }
+}
 .leaflet-control-attribution {
   font: 10px var(--font) !important; background: transparent !important; color: var(--muted) !important;
 }
