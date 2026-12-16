@@ -1,0 +1,164 @@
+import { Icon, turnIconName, type IconName } from '../components/Icon.tsx';
+import { Stat } from '../components/Stat.tsx';
+import { compassName } from '../domain/geo.ts';
+import { formatDistance, formatDuration } from '../domain/format.ts';
+import { GUIDANCE, type Progress } from '../domain/guidance.ts';
+import type { ReturnRoute } from '../domain/returnRoute.ts';
+import type { LocationError } from '../services/location/LocationSource.ts';
+
+interface BannerContent {
+  tone: 'go' | 'off' | 'done' | 'wait';
+  icon: IconName;
+  /** Rotate the icon to this compass bearing (for the direction arrow). */
+  rotate?: number;
+  big: string;
+  text: string;
+  sub?: string;
+}
+
+/** Chooses what the top instruction banner says, like a turn-by-turn navigation app. */
+function bannerFor(route: ReturnRoute, progress: Progress | null, error: LocationError | null): BannerContent {
+  const home = route.destination.name;
+  if (!progress) {
+    return { tone: 'wait', icon: 'locate', big: 'Finding you…', text: error?.message ?? 'Waiting for the first GPS fix' };
+  }
+  if (progress.hasArrived) {
+    return { tone: 'done', icon: 'check', big: "You're back", text: `at ${home}` };
+  }
+  if (progress.isOffRoute) {
+    return {
+      tone: 'off',
+      icon: 'compass',
+      rotate: progress.headingDeg,
+      big: formatDistance(progress.offsetM),
+      text: 'off the route',
+      sub: `Head ${compassName(progress.headingDeg)} to rejoin the blue line`,
+    };
+  }
+  const turn = progress.nextTurn;
+  const toTurn = turn ? turn.at - progress.alongM : Infinity;
+  if (turn && toTurn <= GUIDANCE.turnPreviewM) {
+    return { tone: 'go', icon: turnIconName(turn.kind, turn.side), big: formatDistance(toTurn), text: turn.instruction, sub: `Towards ${home}` };
+  }
+  return {
+    tone: 'go',
+    icon: 'compass',
+    rotate: progress.headingDeg,
+    big: formatDistance(turn ? toTurn : progress.remainingM),
+    text: `Continue ${compassName(progress.headingDeg)}`,
+    sub: turn ? `Then ${turn.instruction.toLowerCase()}` : `Straight on to ${home}`,
+  };
+}
+
+interface NavBannerProps {
+  route: ReturnRoute;
+  progress: Progress | null;
+  error: LocationError | null;
+}
+
+/** Top-of-screen instruction card shown during the way back. */
+export function NavBanner({ route, progress, error }: NavBannerProps) {
+  const b = bannerFor(route, progress, error);
+  return (
+    <div className={`banner banner--${b.tone}`} role="status" aria-live="polite">
+      <div className="banner__icon" style={b.rotate === undefined ? undefined : { transform: `rotate(${b.rotate}deg)` }}>
+        <Icon name={b.icon} size={34} />
+      </div>
+      <div>
+        <strong className="banner__distance">{b.big}</strong>
+        <span className="banner__text">{b.text}</span>
+        {b.sub && <span className="banner__sub">{b.sub}</span>}
+      </div>
+    </div>
+  );
+}
+
+interface ReturnScreenProps {
+  route: ReturnRoute;
+  progress: Progress | null;
+  startedAt: number;
+  voiceOn: boolean;
+  isDemo: boolean;
+  onToggleVoice: () => void;
+  onEnd: () => void;
+}
+
+export function ReturnScreen({ route, progress, startedAt, voiceOn, isDemo, onToggleVoice, onEnd }: ReturnScreenProps) {
+  const home = route.destination;
+
+  if (progress?.hasArrived) {
+    return (
+      <section className="sheet glass" aria-label="Arrived">
+        <div className="arrived">
+          <div className="arrived__badge">
+            <Icon name="check" size={34} />
+          </div>
+          <h2 className="sheet__title">Back at {home.name}</h2>
+          <p className="sheet__lead">You retraced the whole trip.</p>
+        </div>
+        <div className="stats">
+          <Stat value={formatDistance(route.totalM)} label="Distance" />
+          <Stat value={formatDuration(Date.now() - startedAt)} label="Time" />
+          <Stat value={String(route.stops.length + 1)} label="Stops passed" />
+        </div>
+        <button className="btn btn--route btn--hero" onClick={onEnd}>
+          Done
+        </button>
+      </section>
+    );
+  }
+
+  const along = progress?.alongM ?? 0;
+  const pct = Math.min(100, Math.round((along / route.totalM) * 100));
+  const nextStop = progress?.nextStop;
+
+  return (
+    <section className="sheet glass" aria-label="Way back">
+      <div className="nav-summary">
+        <div className="nav-summary__main">
+          <strong>{formatDistance(progress?.remainingM ?? route.totalM)}</strong>
+          <span>
+            to {home.label}
+            {home.name !== home.label && ` · ${home.name}`}
+          </span>
+        </div>
+        <button
+          className="icon-btn"
+          onClick={onToggleVoice}
+          aria-pressed={voiceOn}
+          aria-label={voiceOn ? 'Mute voice guidance' : 'Turn on voice guidance'}
+        >
+          <Icon name={voiceOn ? 'volume' : 'mute'} />
+        </button>
+        <button className="btn btn--danger btn--sm" onClick={onEnd}>
+          <Icon name="close" size={18} /> End
+        </button>
+      </div>
+
+      <div className="progress">
+        <div className="progress__bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress back">
+          <div className="progress__fill" style={{ width: `${pct}%` }} />
+          {route.stops.map((s) => (
+            <span
+              key={`${s.label}-${s.at}`}
+              className={`progress__stop${s.at <= along ? ' progress__stop--passed' : ''}`}
+              style={{ left: `${(s.at / route.totalM) * 100}%` }}
+              title={s.name}
+            >
+              {s.label}
+            </span>
+          ))}
+          <span className="progress__stop progress__stop--end" style={{ left: '100%' }} title={home.name}>
+            {home.label}
+          </span>
+        </div>
+        <div className="progress__labels">
+          <span>{pct}% done</span>
+          <span>{nextStop ? `Next: ${nextStop.name} · ${formatDistance(nextStop.at - along)}` : `Next: ${home.name}`}</span>
+        </div>
+      </div>
+
+      {isDemo && <p className="note">Demo: simulating the walk back along the recorded path.</p>}
+    </section>
+  );
+}

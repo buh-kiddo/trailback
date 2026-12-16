@@ -1,0 +1,80 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+
+export interface DialogAction {
+  label: string;
+  tone?: 'primary' | 'danger' | 'plain';
+  /** Receives the text field's value when the dialog has one. */
+  onSelect?: (value: string) => void;
+}
+
+export interface DialogSpec {
+  title: string;
+  message?: string;
+  input?: { label: string; initialValue: string };
+  /** The last action is the default: it runs when the user presses Enter. */
+  actions: DialogAction[];
+}
+
+interface DialogProps {
+  spec: DialogSpec;
+  onClose: () => void;
+}
+
+/** Bottom-sheet dialog. Replaces alert/confirm/prompt, which phones render poorly. */
+export function Dialog({ spec, onClose }: DialogProps) {
+  const [value, setValue] = useState(spec.input?.initialValue ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const firstButtonRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    } else {
+      firstButtonRef.current?.focus();
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const run = (action: DialogAction) => {
+    onClose();
+    action.onSelect?.(value.trim());
+  };
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const fallback = spec.actions[spec.actions.length - 1];
+    if (fallback) run(fallback);
+  };
+
+  return (
+    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
+        <h2 id={titleId}>{spec.title}</h2>
+        {spec.message && <p>{spec.message}</p>}
+        {spec.input && (
+          <label className="field">
+            <span>{spec.input.label}</span>
+            <input ref={inputRef} value={value} maxLength={40} onChange={(e) => setValue(e.target.value)} />
+          </label>
+        )}
+        <div className="dialog__actions">
+          {spec.actions.map((action, i) => (
+            <button
+              key={action.label}
+              ref={i === 0 ? firstButtonRef : undefined}
+              type={i === spec.actions.length - 1 ? 'submit' : 'button'}
+              className={`btn btn--${action.tone ?? 'plain'}`}
+              onClick={i === spec.actions.length - 1 ? undefined : () => run(action)}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+      </form>
+    </div>
+  );
+}

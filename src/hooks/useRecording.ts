@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { addFix, finishRecording, markStop, startRecording, type Recording } from '../domain/recorder.ts';
+import type { Fix, Trip } from '../domain/types.ts';
+import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
+import type { TripRepository } from '../services/storage/tripRepository.ts';
+import { buzz, requestWakeLock } from '../services/device.ts';
+
+/** Random id; falls back for older browsers and non-https dev servers. */
+function newId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+/** Save the draft every this many accepted points, so a crash loses little. */
+const DRAFT_EVERY_N_POINTS = 5;
+
+export interface StartRecordingOptions {
+  /** Demo mode: mark a stop automatically when the n-th fix arrives. */
+  autoStopAtFix?: readonly number[];
+  /** Called when a finite source (the simulator) runs out of points. */
+  onSourceEnd?: () => void;
+}
+
+/**
+ * Connects a location source to the pure recorder functions and keeps the
+ * result in React state. A ref mirrors the state so GPS callbacks always see
+ * the latest recording rather than the one from when they were created.
+ */
+export function useRecording(repo: TripRepository) {
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const [lastFix, setLastFix] = useState<Fix | null>(null);
+  const [error, setError] = useState<LocationError | null>(null);
+  const recordingRef = useRef<Recording | null>(null);
+  const stopSourceRef = useRef<(() => void) | null>(null);
+  const releaseWakeLockRef = useRef<(() => void) | null>(null);
+
+  const update = useCallback((next: Recording | null) => {
+    recordingRef.current = next;
+    setRecording(next);
+  }, []);
+
+  const teardown = useCallback(() => {
+    stopSourceRef.current?.();
+    stopSourceRef.current = null;
+    releaseWakeLockRef.current?.();
+    releaseWakeLockRef.current = null;
+  }, []);
+
+  useEffect(() => teardown, [teardown]);
+
+  const start = useCallback(
+    (source: LocationSource, options: StartRecordingOptions = {}) => {
+      teardown();
+      update(startRecording(Date.now()));
+      setError(null);
+      setLastFix(null);
+      let fixCount = 0;
+
+      stopSourceRef.current = source.start({
+        onFix: (fix) => {
+          setLastFix(fix);
+          setError(null);
+          const current = recordingRef.current;
+          if (!current) return;
+          const result = addFix(current, fix);
+          let next = result.recording;
+          if (options.autoStopAtFix?.includes(fixCount)) next = markStop(next, undefined, fix.timestamp);
+          fixCount += 1;
+          if (next === current) return;
+          update(next);
+          if (result.decision === 'accepted' && next.points.length % DRAFT_EVERY_N_POINTS === 0) {
+            try {
+              repo.saveDraft(next);
+            } catch {
+              /* a failed draft save must never interrupt recording */
+            }
+          }
+        },
+        onError: setError,
+        onEnd: options.onSourceEnd,
+      });
+      void requestWakeLock().then((release) => {
+        releaseWakeLockRef.current = release;
+      });
+    },
+    [repo, teardown, update],
+  );
+
+  /** Marks where the user is now as a stop. Returns false if there is no GPS point yet. */
+  const addStop = useCallback(
+    (name?: string): boolean => {
+      const current = recordingRef.current;
+      if (!current || current.points.length === 0) return false;
+      update(markStop(current, name, Date.now()));
+      buzz();
+      return true;
+    },
+    [update],
+  );
+
+  /** Stops recording and saves the trip. Throws if fewer than two points were recorded. */
+  const finish = useCallback(
+    (name: string): Trip => {
+      const current = recordingRef.current;
+      if (!current) throw new Error('Not recording');
+      const trip = finishRecording(current, name, Date.now(), newId());
+      repo.save(trip);
+      repo.clearDraft();
+      teardown();
+      update(null);
+      return trip;
+    },
+    [repo, teardown, update],
+  );
+
+  const discard = useCallback(() => {
+    teardown();
+    repo.clearDraft();
+    update(null);
+  }, [repo, teardown, update]);
+
+  return { recording, lastFix, error, start, addStop, finish, discard };
+}

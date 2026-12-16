@@ -1,0 +1,151 @@
+import type { TurnKind } from '../domain/returnRoute.ts';
+
+/**
+ * Inline SVG icon set (24×24, stroke-based, inherits text colour).
+ * Kept in one file so the app ships no icon font or image requests.
+ */
+const PATHS = {
+  record: <circle cx="12" cy="12" r="6" fill="currentColor" stroke="none" />,
+  stop: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" />,
+  pin: (
+    <>
+      <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+      <circle cx="12" cy="10" r="2.4" />
+    </>
+  ),
+  back: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none" />,
+  download: (
+    <>
+      <path d="M12 4v11" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 20h14" />
+    </>
+  ),
+  volume: (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M15.5 9a4 4 0 0 1 0 6" />
+      <path d="M18.3 6.5a7.5 7.5 0 0 1 0 11" />
+    </>
+  ),
+  mute: (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="m16 9.5 5 5" />
+      <path d="m21 9.5-5 5" />
+    </>
+  ),
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </>
+  ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" />
+    </>
+  ),
+  arrowUp: (
+    <>
+      <path d="M12 20V5" />
+      <path d="m6 11 6-6 6 6" />
+    </>
+  ),
+  turnLeft: (
+    <>
+      <path d="M16 20v-7a4 4 0 0 0-4-4H5" />
+      <path d="m9 5-4 4 4 4" />
+    </>
+  ),
+  turnRight: (
+    <>
+      <path d="M8 20v-7a4 4 0 0 1 4-4h7" />
+      <path d="m15 5 4 4-4 4" />
+    </>
+  ),
+  keepLeft: (
+    <>
+      <path d="M15 20v-6L8 7" />
+      <path d="M7 12V6h6" />
+    </>
+  ),
+  keepRight: (
+    <>
+      <path d="M9 20v-6l7-7" />
+      <path d="M17 12V6h-6" />
+    </>
+  ),
+  sharpLeft: (
+    <>
+      <path d="M17 20V8L7 17" />
+      <path d="M7 11v6h6" />
+    </>
+  ),
+  sharpRight: (
+    <>
+      <path d="M7 20V8l10 9" />
+      <path d="M17 11v6h-6" />
+    </>
+  ),
+  uTurn: (
+    <>
+      <path d="M16 20V9a4 4 0 0 0-8 0v4" />
+      <path d="m4 10 4 4 4-4" />
+    </>
+  ),
+  compass: <path d="M12 3 18.5 20 12 16.2 5.5 20z" fill="currentColor" stroke="none" />,
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+interface IconProps {
+  name: IconName;
+  size?: number;
+  className?: string;
+}
+
+export function Icon({ name, size = 22, className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}
+
+/** The manoeuvre icon for a turn. */
+export function turnIconName(kind: TurnKind, side: 'left' | 'right'): IconName {
+  if (kind === 'u-turn') return 'uTurn';
+  if (kind === 'sharp') return side === 'left' ? 'sharpLeft' : 'sharpRight';
+  if (kind === 'keep') return side === 'left' ? 'keepLeft' : 'keepRight';
+  return side === 'left' ? 'turnLeft' : 'turnRight';
+}
