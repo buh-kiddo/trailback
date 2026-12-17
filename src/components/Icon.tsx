@@ -112,6 +112,20 @@ const PATHS = {
     </>
   ),
   compass: <path d="M12 3 18.5 20 12 16.2 5.5 20z" fill="currentColor" stroke="none" />,
+  vibrate: (
+    <>
+      <rect x="8" y="4" width="8" height="16" rx="2" />
+      <path d="M4.5 8.5v7M19.5 8.5v7M2 10.5v3M22 10.5v3" />
+    </>
+  ),
+  vibrateOff: (
+    <>
+      <rect x="8" y="4" width="8" height="16" rx="2" />
+      <path d="M3 3l18 18" />
+    </>
+  ),
+  chevronUp: <path d="m6 15 6-6 6 6" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

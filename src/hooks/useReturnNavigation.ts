@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { duePrompts } from '../domain/announcer.ts';
+import { combinePatterns, dueCues, vibrationFor } from '../domain/announcer.ts';
 import { locateOnRoute, type Progress } from '../domain/guidance.ts';
 import { createSmoother } from '../domain/smoothing.ts';
 import { buildReturnRoute, type ReturnRoute } from '../domain/returnRoute.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
-import { requestWakeLock, speak } from '../services/device.ts';
+import { requestWakeLock, speak, vibrate } from '../services/device.ts';
 import { spokenDistance } from '../domain/format.ts';
 
 const VOICE_KEY = 'trailback.voice';
+const VIBRATION_KEY = 'trailback.vibration';
 
-function readVoicePreference(): boolean {
+/** Reads an on/off preference; both default to on. */
+function readPreference(key: string): boolean {
   try {
-    return localStorage.getItem(VOICE_KEY) !== 'off';
+    return localStorage.getItem(key) !== 'off';
   } catch {
     return true;
+  }
+}
+
+function savePreference(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? 'on' : 'off');
+  } catch {
+    /* preference just won't persist */
   }
 }
 
@@ -24,11 +34,14 @@ export function useReturnNavigation() {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [lastFix, setLastFix] = useState<Fix | null>(null);
   const [error, setError] = useState<LocationError | null>(null);
-  const [voiceOn, setVoiceOn] = useState(readVoicePreference);
+  const [voiceOn, setVoiceOn] = useState(() => readPreference(VOICE_KEY));
+  const [vibrationOn, setVibrationOn] = useState(() => readPreference(VIBRATION_KEY));
   const [startedAt, setStartedAt] = useState(0);
 
   const voiceRef = useRef(voiceOn);
   voiceRef.current = voiceOn;
+  const vibrationRef = useRef(vibrationOn);
+  vibrationRef.current = vibrationOn;
   const stopSourceRef = useRef<(() => void) | null>(null);
   const releaseWakeLockRef = useRef<(() => void) | null>(null);
 
@@ -69,8 +82,11 @@ export function useReturnNavigation() {
           segment = p.segmentIndex;
           wasOffRoute = p.isOffRoute;
           setProgress(p);
-          const prompts = duePrompts(next, p, spoken);
-          if (prompts.length && voiceRef.current) speak(prompts.join(' '));
+          const cues = dueCues(next, p, spoken);
+          if (cues.length) {
+            if (voiceRef.current) speak(cues.map((c) => c.text).join(' '));
+            if (vibrationRef.current) vibrate(combinePatterns(cues.map(vibrationFor)));
+          }
           if (p.hasArrived) teardown();
         },
         onError: setError,
@@ -91,15 +107,19 @@ export function useReturnNavigation() {
 
   const toggleVoice = useCallback(() => {
     setVoiceOn((on) => {
-      try {
-        localStorage.setItem(VOICE_KEY, on ? 'off' : 'on');
-      } catch {
-        /* preference just won't persist */
-      }
+      savePreference(VOICE_KEY, !on);
       if (on) window.speechSynthesis?.cancel();
       return !on;
     });
   }, []);
 
-  return { route, progress, lastFix, error, voiceOn, startedAt, start, stop, toggleVoice };
+  const toggleVibration = useCallback(() => {
+    setVibrationOn((on) => {
+      savePreference(VIBRATION_KEY, !on);
+      if (!on) vibrate([60]); // a little confirmation that it works
+      return !on;
+    });
+  }, []);
+
+  return { route, progress, lastFix, error, voiceOn, vibrationOn, startedAt, start, stop, toggleVoice, toggleVibration };
 }

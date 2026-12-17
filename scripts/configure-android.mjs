@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Prepares the generated Android project (from `npx cap add android`) for Trailback:
- *  1. location, foreground-service and notification permissions in AndroidManifest.xml;
+ *  1. location, foreground-service, notification and vibration permissions in AndroidManifest.xml;
  *  2. the name of the "recording" notification channel;
  *  3. version name/code from package.json and the CI run number, so new builds install over old ones;
  *  4. a fixed signing key, so updates keep the same signature (and your saved trips).
@@ -29,6 +29,7 @@ const permissions = [
   'android.permission.FOREGROUND_SERVICE_LOCATION',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.WAKE_LOCK',
+  'android.permission.VIBRATE',
 ];
 const missing = permissions.filter((p) => !manifest.includes(`"${p}"`));
 const additions = [

@@ -1,31 +1,39 @@
 import type { Progress } from './guidance.ts';
-import type { ReturnRoute } from './returnRoute.ts';
+import type { ReturnRoute, Turn } from './returnRoute.ts';
 
 /** Distances (m) at which a turn is announced: an early warning and a "now". */
 const EARLY_WARNING_M = 120;
 const NOW_M = 25;
 
+/** Something worth telling the user on the way back, spoken and/or felt. */
+export type Cue =
+  | { kind: 'turn-early'; text: string; turn: Turn }
+  | { kind: 'turn-now'; text: string; turn: Turn }
+  | { kind: 'stop'; text: string }
+  | { kind: 'off-route'; text: string }
+  | { kind: 'arrived'; text: string };
+
 /**
- * Decides which spoken prompts are due. It is pure and remembers what it has
- * already said in the `spoken` set, so each prompt is said once even though
- * position updates arrive every second.
+ * Decides which cues are due. It is pure and remembers what it has already
+ * announced in the `spoken` set, so each cue fires once even though position
+ * updates arrive every second.
  */
-export function duePrompts(route: ReturnRoute, progress: Progress, spoken: Set<string>): string[] {
-  const prompts: string[] = [];
-  const say = (key: string, text: string) => {
+export function dueCues(route: ReturnRoute, progress: Progress, spoken: Set<string>): Cue[] {
+  const cues: Cue[] = [];
+  const once = (key: string, cue: Cue) => {
     if (spoken.has(key)) return;
     spoken.add(key);
-    prompts.push(text);
+    cues.push(cue);
   };
 
   if (progress.hasArrived) {
-    say('arrived', `You're back at ${route.destination.name}.`);
-    return prompts;
+    once('arrived', { kind: 'arrived', text: `You're back at ${route.destination.name}.` });
+    return cues;
   }
 
   if (progress.isOffRoute) {
-    say('off-route', 'You are off the route. Follow the arrow back to the path.');
-    return prompts;
+    once('off-route', { kind: 'off-route', text: 'You are off the route. Follow the arrow back to the path.' });
+    return cues;
   }
   // Back on route: allow the off-route warning to fire again next time.
   spoken.delete('off-route');
@@ -34,14 +42,52 @@ export function duePrompts(route: ReturnRoute, progress: Progress, spoken: Set<s
   if (turn) {
     const ahead = turn.at - progress.alongM;
     const key = `turn-${Math.round(turn.at)}`;
-    if (ahead <= NOW_M) say(`${key}-now`, `${turn.instruction} now.`);
-    else if (ahead <= EARLY_WARNING_M) say(`${key}-early`, `In ${roundTo(ahead, 10)} metres, ${turn.instruction.toLowerCase()}.`);
+    if (ahead <= NOW_M) once(`${key}-now`, { kind: 'turn-now', text: `${turn.instruction} now.`, turn });
+    else if (ahead <= EARLY_WARNING_M) {
+      once(`${key}-early`, { kind: 'turn-early', text: `In ${roundTo(ahead, 10)} metres, ${turn.instruction.toLowerCase()}.`, turn });
+    }
   }
 
   for (const stop of route.stops) {
-    if (progress.alongM >= stop.at - 15) say(`stop-${stop.label}`, `Passing ${stop.name}.`);
+    if (progress.alongM >= stop.at - 15) once(`stop-${stop.label}`, { kind: 'stop', text: `Passing ${stop.name}.` });
   }
-  return prompts;
+  return cues;
+}
+
+/** The spoken text of the due cues (kept for callers that only speak). */
+export function duePrompts(route: ReturnRoute, progress: Progress, spoken: Set<string>): string[] {
+  return dueCues(route, progress, spoken).map((c) => c.text);
+}
+
+/**
+ * Vibration pattern for a cue (milliseconds: on, off, on, …), so the phone can
+ * stay in a pocket. Turns are told apart by feel:
+ * left = 2 long pulses, right = 3 long pulses, U-turn = 1 very long pulse.
+ */
+export function vibrationFor(cue: Cue): number[] {
+  switch (cue.kind) {
+    case 'turn-early':
+      return [70];
+    case 'turn-now':
+      if (cue.turn.kind === 'u-turn') return [700];
+      return cue.turn.side === 'left' ? [220, 150, 220] : [220, 150, 220, 150, 220];
+    case 'stop':
+      return [50];
+    case 'off-route':
+      return [500, 200, 500];
+    case 'arrived':
+      return [100, 80, 100, 80, 400];
+  }
+}
+
+/** Joins several cues' patterns with a pause between them. */
+export function combinePatterns(patterns: readonly number[][]): number[] {
+  const out: number[] = [];
+  patterns.forEach((p, i) => {
+    if (i > 0) out.push(400);
+    out.push(...p);
+  });
+  return out;
 }
 
 function roundTo(value: number, step: number): number {

@@ -159,3 +159,20 @@ Picked improvement #2 next because it strengthens the three v0.3 features: clean
 3. **Off-route hysteresis** in `guidance.ts` (leave at 35 m, rejoin under 70% of that), with a test at the corridor edge.
 4. **Wired in** to recording (`useRecording`) and the way back (`useReturnNavigation`); glitch fixes are dropped before they reach either.
 5. **Checked:** 62 unit tests pass; full demo flow and the GPS button flows run without errors in the phone-sized browser.
+
+## 17 December 2026: v0.5 vibration on turns, swipeable panel
+
+1. **Found a broken file before building:** comparing the Desktop folder with the tested copy showed `capacitor.config.ts` was empty, and it had been pushed in v0.4. Cause: the v0.4 version-bump edit opened the file for writing before reading it. Restored it, and added `scripts/check-config.mjs` as the first step of the Android build, so an incomplete config now fails immediately with a clear message.
+2. **Vibration on turns** (#15):
+   - `announcer.ts` now returns typed *cues* (turn-early, turn-now, stop, off-route, arrived) instead of plain text.
+   - `vibrationFor()` maps each cue to a pattern: left turn = 2 long pulses, right = 3, U-turn = 1 very long. Several cues at once are joined with a pause.
+   - Voice and vibration are separate switches, both remembered. The Android build gains the `VIBRATE` permission.
+   - Tests check that left and right can be told apart by pulse count.
+3. **Swipeable bottom panel** (#13):
+   - `Dock.tsx` wraps the floating buttons and the panel. A full-width handle supports drag, flick (over 0.4 px/ms), tap and keyboard toggle; it snaps to open or "peek".
+   - Peek heights per screen keep the key line visible (home 200 px, recording 120 px, way back 100 px).
+   - The panel stays open when the screen changes, and is fixed on wide screens.
+4. **Checked:**
+   - 64 unit tests pass.
+   - In the phone-sized browser, dragging the home panel moved it down 239 px and a tap restored it exactly.
+   - During the simulated way back, the requested vibrations were `[70]`, `[220,150,220]` (left turn), `[50]` (passing a stop), repeated for the second turn, then `[100,80,100,80,400]` (arrival). No errors.

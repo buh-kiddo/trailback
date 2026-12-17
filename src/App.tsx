@@ -4,6 +4,7 @@ import { Dialog, type DialogSpec } from './components/Dialog.tsx';
 import { GpsBadge } from './components/GpsBadge.tsx';
 import { Brand } from './components/Brand.tsx';
 import { Icon } from './components/Icon.tsx';
+import { Dock } from './components/Dock.tsx';
 import { HomeScreen } from './screens/HomeScreen.tsx';
 import { RecordingPill, RecordingScreen } from './screens/RecordingScreen.tsx';
 import { NavBanner, ReturnScreen } from './screens/ReturnScreen.tsx';
@@ -35,6 +36,9 @@ import { createTripRepository, type KeyValueStore } from './services/storage/tri
 import { downloadText, safeFileName } from './services/device.ts';
 
 type Mode = 'home' | 'recording' | 'returning';
+
+/** How much of the bottom panel stays visible when pulled down: enough for the key line of each screen. */
+const PANEL_PEEK: Record<Mode, number> = { home: 200, recording: 120, returning: 100 };
 
 export function App() {
   const repo = useMemo(() => createTripRepository(browserStorage()), []);
@@ -470,20 +474,25 @@ export function App() {
         )}
       </header>
 
-      <div className="dock">
-        {mode !== 'home' && (
-          <div className="fabs">
-            <button
-              className="fab glass"
-              onClick={() => setFollow((f) => !f)}
-              aria-pressed={follow}
-              aria-label={follow ? 'Following your position' : 'Centre on my position'}
-            >
-              <Icon name="locate" />
-            </button>
-          </div>
-        )}
-
+      {/* key: each screen starts with the panel fully open. */}
+      <Dock
+        key={mode}
+        peek={PANEL_PEEK[mode]}
+        fabs={
+          mode !== 'home' && (
+            <div className="fabs">
+              <button
+                className="fab glass"
+                onClick={() => setFollow((f) => !f)}
+                aria-pressed={follow}
+                aria-label={follow ? 'Following your position' : 'Centre on my position'}
+              >
+                <Icon name="locate" />
+              </button>
+            </div>
+          )
+        }
+      >
         {mode === 'home' && (
           <HomeScreen
             trips={trips}
@@ -514,12 +523,14 @@ export function App() {
             progress={nav.progress}
             startedAt={nav.startedAt}
             voiceOn={nav.voiceOn}
+            vibrationOn={nav.vibrationOn}
             isDemo={isDemo}
             onToggleVoice={nav.toggleVoice}
+            onToggleVibration={nav.toggleVibration}
             onEnd={endReturn}
           />
         )}
-      </div>
+      </Dock>
 
       {dialog && <Dialog key={dialog.title} spec={dialog} onClose={closeDialog} />}
       {toast && (

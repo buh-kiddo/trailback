@@ -78,12 +78,14 @@ interface ReturnScreenProps {
   progress: Progress | null;
   startedAt: number;
   voiceOn: boolean;
+  vibrationOn: boolean;
   isDemo: boolean;
   onToggleVoice: () => void;
+  onToggleVibration: () => void;
   onEnd: () => void;
 }
 
-export function ReturnScreen({ route, progress, startedAt, voiceOn, isDemo, onToggleVoice, onEnd }: ReturnScreenProps) {
+export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn, isDemo, onToggleVoice, onToggleVibration, onEnd }: ReturnScreenProps) {
   const home = route.destination;
 
   if (progress?.hasArrived) {
@@ -129,6 +131,15 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, isDemo, onTo
           aria-label={voiceOn ? 'Mute voice guidance' : 'Turn on voice guidance'}
         >
           <Icon name={voiceOn ? 'volume' : 'mute'} />
+        </button>
+        <button
+          className="icon-btn"
+          onClick={onToggleVibration}
+          aria-pressed={vibrationOn}
+          aria-label={vibrationOn ? 'Turn off vibration on turns' : 'Vibrate on turns'}
+          title="Vibrate on turns: left = 2 pulses, right = 3"
+        >
+          <Icon name={vibrationOn ? 'vibrate' : 'vibrateOff'} />
         </button>
         <button className="btn btn--danger btn--sm" onClick={onEnd}>
           <Icon name="close" size={18} /> End

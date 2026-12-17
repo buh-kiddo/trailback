@@ -92,10 +92,14 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 15 | After saving a trip with internet, the card shows **On roads**, and the line follows the streets. | |
 | 16 | Trip menu → **Save map for offline use**; the card shows **Offline map**. Turn on aeroplane mode: the map along the route still shows. | |
 | 17 | Android app: start recording, lock the phone for 10 minutes while walking; the track has no gap. | |
+| 18 | On the way back with the phone in a pocket: a light buzz before each turn, then 2 pulses at a left turn and 3 at a right turn. | |
+| 19 | Drag the bottom panel down: the map shows more and the key line stays visible; tap the handle to bring it back. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 
 ## Known phone behaviour
+
+- **Vibration** works on Android (browser and app). iPhones do not let web pages vibrate.
 
 - **Screen lock pauses GPS for web apps.** Keep the screen on. The app asks the phone to keep it awake (Chrome on Android; Safari 16.4 and later).
 - **iPhone voice**: Safari only speaks after a tap on the page; the *Start* tap normally counts.

@@ -31,8 +31,13 @@ export function speak(text: string): void {
 
 /** Short vibration, used to confirm a saved stop. */
 export function buzz(ms = 40): void {
+  vibrate([ms]);
+}
+
+/** Plays a vibration pattern (ms on, off, on, …). Silently does nothing where unsupported (e.g. iPhone). */
+export function vibrate(pattern: readonly number[]): void {
   try {
-    navigator.vibrate?.(ms);
+    navigator.vibrate?.([...pattern]);
   } catch {
     /* not supported */
   }

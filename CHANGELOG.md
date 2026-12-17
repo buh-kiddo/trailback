@@ -2,6 +2,15 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-17
+
+### Added
+- **Vibration on turns**, so the phone can stay in a pocket: a light buzz about 120 m before a turn, then **2 pulses for left, 3 for right** (one long pulse for a U-turn) at the turn, a tap when passing a stop, a long double buzz when off route, and a pattern on arrival. Toggle with the new button next to voice; the setting is remembered.
+- **Swipeable bottom panel:** drag or flick the handle down to see more map (the key line stays visible: *Start recording*, the distance left, voice/vibration/End), tap or drag up to bring it back. Keyboard: Enter/Space on the handle. Fixed side panel on wide screens.
+
+### Fixed
+- `capacitor.config.ts` was accidentally emptied in 0.4.0, which breaks the Android build. Restored, and the Android workflow now checks the file first and fails with a clear message if it is incomplete.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

@@ -12,6 +12,11 @@ Ordered by value to users.
 
 - ~~GPS smoothing~~ and a steadier off-route warning ([ADR 0010](decisions/0010-gps-smoothing.md)).
 
+## Done in v0.5
+
+- ~~Vibration on turns~~ (left = 2 pulses, right = 3).
+- ~~Swipeable bottom panel~~.
+
 ## Next
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).

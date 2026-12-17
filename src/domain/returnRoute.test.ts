@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReturnRoute, describeTurn } from './returnRoute.ts';
 import { locateOnRoute, instructionFor } from './guidance.ts';
-import { duePrompts } from './announcer.ts';
+import { combinePatterns, dueCues, duePrompts, vibrationFor } from './announcer.ts';
 import { formatDistance } from './format.ts';
 import { addFix, finishRecording, markStop, startRecording } from './recorder.ts';
 import { sampleTrack } from './sampleRoute.ts';
@@ -101,6 +101,26 @@ describe('duePrompts', () => {
     assert.match(duePrompts(route, at(100), spoken).join(' '), /In 100 metres, turn right/);
     assert.deepEqual(duePrompts(route, at(95), spoken), [], 'not repeated');
     assert.match(duePrompts(route, at(15), spoken).join(' '), /Turn right now/);
+  });
+});
+
+describe('vibration cues', () => {
+  it('lets the user tell left from right by feel', () => {
+    const route = buildReturnRoute(lShapedTrip());
+    const spoken = new Set<string>();
+    const at = (north: number) => locateOnRoute(route, asFix(offset(200, north), 0), 0);
+    const early = dueCues(route, at(100), spoken);
+    assert.equal(early[0]?.kind, 'turn-early');
+    assert.deepEqual(vibrationFor(early[0]!), [70], 'a light heads-up');
+    const now = dueCues(route, at(15), spoken)[0]!;
+    if (now.kind !== 'turn-now') throw new Error(`expected a turn-now cue, got ${now.kind}`);
+    const pulses = (pattern: number[]) => pattern.filter((_, i) => i % 2 === 0).length;
+    assert.equal(pulses(vibrationFor(now)), 3, 'right turn = 3 pulses');
+    assert.equal(pulses(vibrationFor({ ...now, turn: { ...now.turn, side: 'left' } })), 2, 'left turn = 2 pulses');
+  });
+
+  it('separates several cues with a pause', () => {
+    assert.deepEqual(combinePatterns([[50], [70]]), [50, 400, 70]);
   });
 });
 
