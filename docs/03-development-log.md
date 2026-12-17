@@ -291,3 +291,21 @@ The first trip recorded on the phone and shared as a link ("Test 1 Trm", a 430 m
    - Neither direction gives a U-turn, and the length drops from 467 m to 433 m.
    - Steady walking, dense slow walking, a 100 m block loop and a mid-trip stop behave correctly.
 4. The real link, re-checked locally: the first instruction following the trip is now "Keep right" after 24 m, instead of "Make a U-turn" after 30 m.
+
+## 17 December 2026: v0.9.2 turn timing (from the field test)
+
+Report: "it told me to turn with 20 m away", and after leaving the path and coming back to a corner, "it showed 30 meters to go".
+
+1. **Reproduced it before changing anything.** I simulated the shared trip's way back with realistic GPS error (correlated ±5 m wobble and a 1 s fix delay) through the real smoothing, guidance and voice code. I recorded what the screen showed and when "now" was said while the simulated walker stood at each corner. I also ran 12 "side street" runs: 50 m out from the path 40 m before a corner, wait, walk straight back to the corner, both sides, with and without GPS wobble.
+2. **Findings:**
+   - "now" came 15–19 m early;
+   - the screen lagged by 5–6 m;
+   - in 6 of 12 side-street returns the corner's turn had already been skipped, for example "Turn left in 190 m" while standing at a "Keep right" corner.
+3. **Fixes** ([ADR 0015](decisions/0015-turn-timing-and-confirmation.md)):
+   - a lead for lag when moving along the path;
+   - "now" at 10 m walking;
+   - turns confirmed only by moving along the path past them;
+   - going back brings turns back.
+
+   Iterating against the side-street runs went from 6/12 to 8/12, then 10/12 once turns needed movement along the path, and 11/12 once moving back counted.
+4. **After:** "now" is said 8–9 m before the corner, and the screen shows 0–1 m at it. Five new unit tests cover the situations; 120 tests pass.

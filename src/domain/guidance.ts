@@ -1,5 +1,5 @@
 import { sideOf, type Side } from './course.ts';
-import { bearingDeg, compassName, distanceM, interpolate, projectOntoSegment } from './geo.ts';
+import { angleDelta, bearingDeg, compassName, distanceM, interpolate, projectOntoSegment } from './geo.ts';
 import { turnText, type ReturnRoute, type RouteStop, type Turn } from './returnRoute.ts';
 import { streetAt } from './streets.ts';
 import { MODE_PROFILE } from './modes.ts';
@@ -26,6 +26,26 @@ export const GUIDANCE = {
   /** "Barely further": within this factor of the nearest distance, plus `rejoinSlackM`. */
   rejoinTolerance: 1.02,
   rejoinSlackM: 3,
+  /**
+   * A turn counts as taken once the user is this far (m) past it while on the path. Until then it
+   * stays on screen, so GPS lag or coming back to the path at the corner can't skip it.
+   */
+  turnPassedM: 10,
+  /**
+   * The position shown is a few seconds old: the phone's fix is about 1 s old, and smoothing
+   * (smoothing.ts) trails a walker by about 2.5 s more; above 4 m/s it predicts ahead, leaving the 1 s.
+   * Distances to turns are measured from where the user is now: this many seconds of travel ahead.
+   */
+  lagSecondsSlow: 3.5,
+  lagSecondsFast: 1,
+  fastAboveMps: 4,
+  /** Never move the user ahead by more than this (m). */
+  maxLeadM: 15,
+  /**
+   * On the path but this far (m) behind the furthest point reached, or walking against the path's direction:
+   * the user went back, so turns ahead count again.
+   */
+  backtrackM: 30,
 } as const;
 
 /** Where to head when off route. */
@@ -57,6 +77,19 @@ export interface Progress {
   rejoin: Rejoin | undefined;
   /** The street the user is on, when known ('' otherwise). */
   street: string;
+  /**
+   * The furthest point (m along) the user has reached while on the path. Turns before it (by
+   * GUIDANCE.turnPassedM) are taken. Pass it back in with the next fix.
+   */
+  confirmedM: number;
+}
+
+/** What locateOnRoute remembers between fixes, beyond the segment. */
+export interface Tracking {
+  /** Speed of travel (m/s) from the direction-of-travel tracker, to allow for GPS lag. */
+  speedMps?: number;
+  /** Progress.confirmedM from the previous fix. */
+  confirmedM?: number;
 }
 
 /**
@@ -73,6 +106,7 @@ export function locateOnRoute(
   wasOffRoute = false,
   /** Direction of travel (degrees), when known; lets us say "on your left" when off route. */
   courseDeg?: number,
+  tracking: Tracking = {},
 ): Progress {
   const { path, cumulative } = route;
   const lastSegment = path.length - 2;
@@ -89,14 +123,36 @@ export function locateOnRoute(
 
   const start = cumulative[best.segment]!;
   const end = cumulative[best.segment + 1]!;
-  const alongM = start + best.fraction * (end - start);
-  const remainingM = Math.max(0, route.totalM - alongM);
+  const projectedM = start + best.fraction * (end - start);
   const snapped = interpolate(path[best.segment]!, path[best.segment + 1]!, best.fraction);
 
   // Off-route distance, arrival radius and turn distances depend on how the user travels (modes.ts).
   const profile = MODE_PROFILE[route.mode];
   const corridor = Math.min(profile.offRouteMaxM, Math.max(profile.offRouteMinM, fix.accuracy));
   const isOffRoute = wasOffRoute ? best.distanceM > corridor * GUIDANCE.rejoinFactor : best.distanceM > corridor;
+
+  // Allow for GPS and smoothing lag: on the path and moving along it, the user is a little further on.
+  const speed = tracking.speedMps ?? 0;
+  const againstPath = courseDeg === undefined ? 0 : Math.abs(angleDelta(courseDeg, bearingDeg(path[best.segment]!, path[best.segment + 1]!)));
+  const alongPath = courseDeg !== undefined && againstPath < 50;
+  const goingBack = courseDeg !== undefined && againstPath > 130;
+  const lagS = speed >= GUIDANCE.fastAboveMps ? GUIDANCE.lagSecondsFast : GUIDANCE.lagSecondsSlow;
+  const leadM = !isOffRoute && alongPath && speed > 0.5 ? Math.min(GUIDANCE.maxLeadM, speed * lagS) : 0;
+  const alongM = Math.min(route.totalM, projectedM + leadM);
+  const remainingM = Math.max(0, route.totalM - alongM);
+
+  // A turn is taken only once the user is on the path, past it, and moving along the path. Coming
+  // back to the path across it (from a side street, at a corner) can put the nearest point on the street
+  // after the corner; without the "moving along" rule that would skip the turn the user still has to make.
+  const previousConfirmedM = tracking.confirmedM ?? 0;
+  let confirmedM = previousConfirmedM;
+  if (!isOffRoute && (alongM < previousConfirmedM - GUIDANCE.backtrackM || (goingBack && alongM < previousConfirmedM))) {
+    // Going back along the path (e.g. to a corner the app thought was already behind): turns ahead count again.
+    confirmedM = alongM;
+  } else if (!isOffRoute) {
+    const pending = route.turns.find((t) => t.at + GUIDANCE.turnPassedM > previousConfirmedM);
+    confirmedM = Math.max(previousConfirmedM, alongPath ? alongM : Math.min(alongM, pending?.at ?? Infinity));
+  }
 
   const nextStop = route.stops.find((s) => s.at > alongM + 15);
   let rejoin: Rejoin | undefined;
@@ -118,10 +174,11 @@ export function locateOnRoute(
     hasArrived: !isOffRoute && remainingM <= profile.arrivalM,
     snapped,
     headingDeg: bearingDeg(fix, aim),
-    nextTurn: route.turns.find((t) => t.at > alongM + 5),
+    nextTurn: route.turns.find((t) => t.at + GUIDANCE.turnPassedM > confirmedM),
     nextStop,
     rejoin,
     street: streetAt(route.streets, alongM),
+    confirmedM,
   };
 }
 
@@ -187,9 +244,13 @@ export function instructionFor(progress: Progress, route: ReturnRoute, formatDis
     };
   }
   const turn = progress.nextTurn;
-  if (turn && turn.at - progress.alongM <= MODE_PROFILE[route.mode].turnPreviewM) {
+  const toTurn = turn ? turn.at - progress.alongM : Infinity;
+  if (turn && toTurn <= MODE_PROFILE[route.mode].turnNowM) {
+    return { primary: `${turnText(turn)} now`, secondary: `Heading ${compassName(progress.headingDeg)}` };
+  }
+  if (turn && toTurn <= MODE_PROFILE[route.mode].turnPreviewM) {
     return {
-      primary: `${turnText(turn)} in ${formatDistance(turn.at - progress.alongM)}`,
+      primary: `${turnText(turn)} in ${formatDistance(toTurn)}`,
       secondary: `Heading ${compassName(progress.headingDeg)}`,
     };
   }

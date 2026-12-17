@@ -2,6 +2,23 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.2] - 2026-12-17
+
+### Fixed
+Field report from the first real walk: "it told me to turn 20 m away", and after leaving the path and coming back, "I was at the place where I'm supposed to turn right yet it showed 30 meters to go". Reproduced by simulating that trip with realistic GPS error ([ADR 0015](docs/decisions/0015-turn-timing-and-confirmation.md)):
+
+- **Turns skipped after coming back to the path.** A turn was dropped from the screen 5 m *before* the corner. Coming back to a corner from a side street, the nearest point on the path is often on the street after the corner, so the app treated the turn as made and showed the next one. Now:
+  - a turn stays on screen until you are 10 m past it and moving along the path;
+  - walking back against the path brings turns ahead back.
+
+  In the simulation, coming back to a corner from a side street gave the right instruction in 11 of 12 cases, against 6 before. The remaining case is GPS error placing the walker on the new street, already facing the new way.
+- **"Turn now" came 15–20 m early when walking.** It was set at 25 m (about 18 seconds at walking pace), and the position shown lagged about 5 m behind. Now:
+  - "now" is said at 10 m when walking (18 m riding, 45 m driving);
+  - the position allows for GPS and smoothing lag when moving along the path;
+  - the banner says **Now** at the corner instead of a distance.
+
+  Simulated, "now" is said 8–9 m before each corner, and the banner shows 0–1 m to go at the corner.
+
 ## [0.9.1] - 2026-12-17
 
 ### Fixed
@@ -23,7 +40,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
   | | Walk | Ride | Drive |
   |---|---|---|---|
   | First turn warning | 120 m | 200 m | 400 m |
-  | "Turn now" | 25 m | 40 m | 70 m |
+  | "Turn now" | 25 m | 40 m | 70 m (10 / 18 / 45 m since 0.9.2) |
   | Off route beyond | 35 m | 40 m | 50 m |
   | Stop suggested after | 3 min | 3 min | 6 min (not in traffic) |
 

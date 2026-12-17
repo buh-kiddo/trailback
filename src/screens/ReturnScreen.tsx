@@ -43,7 +43,8 @@ function bannerFor(route: ReturnRoute, progress: Progress | null, error: Locatio
     return {
       tone: 'go',
       icon: turnIconName(turn.kind, turn.side),
-      big: formatDistance(toTurn),
+      // At the corner (or just past it, before the turn is confirmed) say "Now", never a distance.
+      big: toTurn <= MODE_PROFILE[route.mode].turnNowM ? 'Now' : formatDistance(toTurn),
       text: turn.instruction,
       sub: turn.street ? `onto ${turn.street}` : `Towards ${home}`,
     };

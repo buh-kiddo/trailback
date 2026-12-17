@@ -123,7 +123,7 @@ describe('duePrompts', () => {
     const at = (north: number) => locateOnRoute(route, asFix(offset(200, north), 0), 0);
     assert.match(duePrompts(route, at(100), spoken).join(' '), /In 100 metres, turn right/);
     assert.deepEqual(duePrompts(route, at(95), spoken), [], 'not repeated');
-    assert.match(duePrompts(route, at(15), spoken).join(' '), /Turn right now/);
+    assert.match(duePrompts(route, at(8), spoken).join(' '), /Turn right now/);
   });
 });
 
@@ -135,7 +135,7 @@ describe('vibration cues', () => {
     const early = dueCues(route, at(100), spoken);
     assert.equal(early[0]?.kind, 'turn-early');
     assert.deepEqual(vibrationFor(early[0]!), [70], 'a light heads-up');
-    const now = dueCues(route, at(15), spoken)[0]!;
+    const now = dueCues(route, at(8), spoken)[0]!;
     if (now.kind !== 'turn-now') throw new Error(`expected a turn-now cue, got ${now.kind}`);
     const pulses = (pattern: number[]) => pattern.filter((_, i) => i % 2 === 0).length;
     assert.equal(pulses(vibrationFor(now)), 3, 'right turn = 3 pulses');
@@ -208,5 +208,70 @@ describe('travel modes', () => {
     rec = addFix(rec, asFix(offset(0, 0), 1)).recording;
     rec = addFix(rec, asFix(offset(0, 50), 4)).recording;
     assert.equal(finishRecording(rec, 'x', 5000, 'x').travelMode, 'drive');
+  });
+});
+
+describe('turn timing (field report: "told me to turn 20 m early", "showed 30 m at the corner")', () => {
+  const route = buildReturnRoute(lShapedTrip()); // way back: 200 m south, then right (west) at the corner (200, 0)
+  const fixAt = (east: number, north: number) => asFix(offset(east, north), 0);
+
+  it('keeps the turn on screen at the corner, instead of jumping to what comes after', () => {
+    const p = locateOnRoute(route, fixAt(200, 2), 0);
+    assert.equal(p.nextTurn?.side, 'right', 'still the right turn when 2 m from the corner');
+    assert.match(instructionFor(p, route, formatDistance).primary, /^Turn right now/);
+  });
+
+  it('coming back from a side street to the corner: the turn is still there and is announced', () => {
+    // On the path at 60 m before the corner, then off to the east, then back diagonally to the corner.
+    let state = locateOnRoute(route, fixAt(200, 60), 0);
+    const spoken = new Set<string>();
+    dueCues(route, state, spoken);
+    const walk = [[240, 50], [260, 40], [260, 20], [240, 8], [215, 2], [201, -3]] as const;
+    let cues: string[] = [];
+    for (const [e, n] of walk) {
+      state = locateOnRoute(route, fixAt(e, n), state.segmentIndex, state.isOffRoute, 225, { confirmedM: state.confirmedM });
+      cues = cues.concat(dueCues(route, state, spoken).map((c) => c.text));
+    }
+    assert.equal(state.isOffRoute, false);
+    assert.equal(state.nextTurn?.side, 'right', 'arriving at the corner from the inside does not count as having turned');
+    assert.ok(cues.some((c) => /Turn right now/.test(c)), `cues: ${cues.join(' | ')}`);
+    // Walking on along the new street, the turn is done.
+    for (const e of [190, 180, 170]) state = locateOnRoute(route, fixAt(e, 0), state.segmentIndex, false, 270, { confirmedM: state.confirmedM });
+    assert.equal(state.nextTurn, undefined);
+  });
+
+  it('allows for GPS lag when walking along the path, but not when off it or across it', () => {
+    const fix = fixAt(200, 30);
+    const still = locateOnRoute(route, fix, 0);
+    const walking = locateOnRoute(route, fix, 0, false, 180, { speedMps: 1.4 });
+    assert.ok(Math.abs(walking.alongM - still.alongM - 1.4 * 3.5) < 0.5, `lead ${walking.alongM - still.alongM}`);
+    const crossing = locateOnRoute(route, fix, 0, false, 90, { speedMps: 1.4 });
+    assert.equal(crossing.alongM, still.alongM, 'no lead when not moving along the path');
+  });
+
+  it('says "now" about 10 m before the corner when walking', () => {
+    const spoken = new Set<string>();
+    let saidAt: number | undefined;
+    for (let n = 120; n >= -5 && saidAt === undefined; n -= 1) {
+      const p = locateOnRoute(route, fixAt(200, n), 0);
+      if (dueCues(route, p, spoken).some((c) => c.kind === 'turn-now')) saidAt = n;
+    }
+    assert.ok(saidAt !== undefined && saidAt <= 11 && saidAt >= 8, `said at ${saidAt} m`);
+  });
+});
+
+describe('going back along the path', () => {
+  it('brings a turn back when the user returns to a corner the app thought was behind them', () => {
+    const route = buildReturnRoute(lShapedTrip());
+    const fixAt = (east: number, north: number) => asFix(offset(east, north), 0);
+    // Past the corner, walking west along the new street: the right turn is done.
+    let p = locateOnRoute(route, fixAt(200, 0), 0, false, 270);
+    for (const e of [185, 170, 160]) p = locateOnRoute(route, fixAt(e, 0), p.segmentIndex, false, 270, { confirmedM: p.confirmedM });
+    assert.equal(p.nextTurn, undefined);
+    // Walk back east, and north up the first street again.
+    for (const [e, n] of [[180, 0], [200, 0], [200, 15], [200, 30]] as const) {
+      p = locateOnRoute(route, fixAt(e, n), p.segmentIndex, false, 70, { confirmedM: p.confirmedM });
+    }
+    assert.equal(p.nextTurn?.side, 'right', 'the right turn is ahead again');
   });
 });

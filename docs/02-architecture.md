@@ -81,9 +81,11 @@ Run on every GPS fix (`src/domain/guidance.ts`):
 3. **Off route** if the distance to the path is more than 35 m (widened up to 60 m when GPS accuracy is poor). Once off route, the user must come back within 70% of that distance to count as on route again, so the warning doesn't flicker at the edge. Fixes are smoothed first (`domain/smoothing.ts`, [ADR 0010](decisions/0010-gps-smoothing.md)).
 4. **Arrow**: on route, it points at the path about 24 m ahead, which smooths out GPS wobble. Off route, it points back to the path: to the nearest spot, nudged up to 60 m further along when that is barely further away (≤ 2% + 3 m), so someone walking beside the path isn't sent back over ground already covered. It never aims past the next stop. A dashed line on the map joins the user to that spot.
 5. **Which side:** the direction of travel comes from successive positions (`domain/course.ts`: a new direction once the user has moved 8 m or more, forgotten after 20 s standing still). Off route, it turns the compass direction into "The path is on your left / right / ahead / behind you", on screen and spoken.
-5. **Arrived** when on route with 25 m or less remaining.
+5. **Arrived** when on route within the mode's arrival distance (25 m walking).
+6. **Where you are now** ([ADR 0015](decisions/0015-turn-timing-and-confirmation.md)): the position is a few seconds old (about 1 s from the phone, plus about 2.5 s of smoothing lag when walking). When moving along the path, the user is placed that much further on (at most 15 m).
+7. **Which turn is next:** a turn stays current until the user is 10 m past it *and moving along the path*. Coming back to the path across it (from a side street at a corner) therefore can't skip the turn. Walking back against the path's direction brings turns ahead back.
 
-Voice prompts (`src/domain/announcer.ts`) are decided by a pure function that remembers what it has said, so each prompt is spoken once: an early warning about 120 m before a turn, "now" at 25 m, "Passing C" at each stop, an off-route warning (repeatable after rejoining), and arrival.
+Voice prompts (`src/domain/announcer.ts`) are decided by a pure function that remembers what it has said, so each prompt is spoken once: an early warning before a turn and "now" just before it (walking: 120 m and 10 m; distances per mode in `modes.ts`), "Passing C" at each stop, an off-route warning (repeatable after rejoining), and arrival.
 
 ## Snap to roads (v0.3)
 

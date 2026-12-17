@@ -9,7 +9,7 @@ import type { TravelMode } from './types.ts';
 export interface ModeProfile {
   /** First spoken warning before a turn (m). */
   turnEarlyM: number;
-  /** "Turn left now" (m). */
+  /** "Turn left now" (m), measured from where the user is now (guidance allows for GPS lag). */
   turnNowM: number;
   /** Show the turn in the banner from this far ahead (m). */
   turnPreviewM: number;
@@ -23,9 +23,9 @@ export interface ModeProfile {
 }
 
 export const MODE_PROFILE: Record<TravelMode, ModeProfile> = {
-  walk: { turnEarlyM: 120, turnNowM: 25, turnPreviewM: 250, offRouteMinM: 35, offRouteMaxM: 60, arrivalM: 25, dwellMinutes: 3 },
-  ride: { turnEarlyM: 200, turnNowM: 40, turnPreviewM: 400, offRouteMinM: 40, offRouteMaxM: 70, arrivalM: 30, dwellMinutes: 3 },
-  drive: { turnEarlyM: 400, turnNowM: 70, turnPreviewM: 800, offRouteMinM: 50, offRouteMaxM: 90, arrivalM: 40, dwellMinutes: 6 },
+  walk: { turnEarlyM: 120, turnNowM: 10, turnPreviewM: 250, offRouteMinM: 35, offRouteMaxM: 60, arrivalM: 25, dwellMinutes: 3 },
+  ride: { turnEarlyM: 200, turnNowM: 18, turnPreviewM: 400, offRouteMinM: 40, offRouteMaxM: 70, arrivalM: 30, dwellMinutes: 3 },
+  drive: { turnEarlyM: 400, turnNowM: 45, turnPreviewM: 800, offRouteMinM: 50, offRouteMaxM: 90, arrivalM: 40, dwellMinutes: 6 },
 };
 
 export const TRAVEL_MODES: readonly TravelMode[] = ['walk', 'ride', 'drive'];
