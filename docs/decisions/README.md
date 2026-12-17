@@ -20,3 +20,4 @@ Each file records one significant technical decision: the context, what was deci
 | [0014](0014-street-names-from-map-matching.md) | Street names from the map-matching request | Accepted |
 | [0015](0015-turn-timing-and-confirmation.md) | Turn timing: allow for lag, confirm turns before moving on | Accepted |
 | [0016](0016-wayfinding-signage-design.md) | Visual design: wayfinding signage | Accepted |
+| [0017](0017-legal-way-back-by-road.md) | A legal way back by road for vehicles; GPS gaps filled by road | Accepted |

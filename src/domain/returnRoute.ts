@@ -4,6 +4,7 @@ import { reversedTrip } from './sharedTrip.ts';
 import { cleanPath } from './tripEdit.ts';
 import { segmentNames, streetAt, streetSpans, type StreetSpan } from './streets.ts';
 import { inferTravelMode } from './mapMatching.ts';
+import { needsLegalReturn } from './legalReturn.ts';
 import { tripPath, type LatLng, type TravelMode, type Trip } from './types.ts';
 
 /** Spacing (m) of the evenly resampled return path. */
@@ -51,6 +52,8 @@ export interface ReturnRoute {
   direction: RouteDirection;
   /** How the trip is travelled; sets turn-warning distances and the off-route corridor. */
   mode: TravelMode;
+  /** True when this is the planned legal way back by road (Drive/Ride), not the recorded line reversed. */
+  byRoad: boolean;
   path: LatLng[];
   /** cumulative[i] = metres from the start of the return path to path[i]. */
   cumulative: number[];
@@ -69,8 +72,14 @@ export interface ReturnRoute {
  * stops placed along it and the turns pre-computed for spoken guidance.
  */
 export function buildReturnRoute(trip: Trip): ReturnRoute {
-  // Clean GPS spikes and wander first, so a GPS zig-zag while standing still doesn't become "Make a U-turn".
-  const reversed = cleanPath(tripPath(trip)).map(({ lat, lng }) => ({ lat, lng })).reverse();
+  const mode = trip.travelMode ?? inferTravelMode(trip.points);
+  // Driving or riding: the legal way back by road, when it has been planned (domain/legalReturn.ts).
+  const wayBack = usesWayBack(trip, mode) ? trip.wayBack : undefined;
+  // Otherwise retrace the line. Clean GPS spikes and wander first, so a GPS zig-zag while
+  // standing still doesn't become "Make a U-turn".
+  const reversed = wayBack
+    ? wayBack.path.map(({ lat, lng }) => ({ lat, lng }))
+    : cleanPath(tripPath(trip)).map(({ lat, lng }) => ({ lat, lng })).reverse();
   const path = resample(reversed, RETURN_STEP_M);
   if (path.length < 2) throw new Error('Trip is too short to navigate');
   const cumulative = cumulativeDistances(path);
@@ -92,10 +101,13 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
     ? { label: first.label, name: first.name, note: first.note, photoId: first.photoId, position: { lat: first.lat, lng: first.lng }, at: totalM }
     : { label: 'A', name: 'Start', position: path[path.length - 1]!, at: totalM };
 
-  // Street names come from the roads the trip was snapped to (only when following the snapped line).
+  // Street names come from the planned way back, or from the roads the trip was snapped to.
   const matched = trip.matched && !trip.useRawPath && trip.matched.path.length > 1 ? trip.matched : undefined;
-  const streets =
-    matched?.streets?.length
+  const streets = wayBack
+    ? wayBack.streets?.length
+      ? streetSpans(path, cumulative, wayBack.path, segmentNames(wayBack.streets, wayBack.path.length))
+      : []
+    : matched?.streets?.length
       ? streetSpans(path, cumulative, [...matched.path].reverse(), segmentNames(matched.streets, matched.path.length).reverse())
       : [];
   const turns = detectTurns(path, cumulative).map((turn) => {
@@ -108,7 +120,8 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
   return {
     tripId: trip.id,
     direction: 'back',
-    mode: trip.travelMode ?? inferTravelMode(trip.points),
+    mode,
+    byRoad: Boolean(wayBack),
     path,
     cumulative,
     totalM,
@@ -120,9 +133,14 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
   };
 }
 
+/** Whether the way back follows the planned road route: Drive or Ride, planned for this mode, and not switched off. */
+export function usesWayBack(trip: Trip, mode: TravelMode = trip.travelMode ?? inferTravelMode(trip.points)): boolean {
+  return Boolean(trip.wayBack && !trip.retraceExactly && needsLegalReturn(mode) && trip.wayBack.mode === mode && trip.wayBack.path.length > 1);
+}
+
 /** Builds guidance along a trip in either direction. 'forward' follows it as recorded, ending at its last stop. */
 export function buildRoute(trip: Trip, direction: RouteDirection): ReturnRoute {
-  return direction === 'back' ? buildReturnRoute(trip) : { ...buildReturnRoute(reversedTrip(trip)), direction: 'forward' };
+  return direction === 'back' ? buildReturnRoute(trip) : { ...buildReturnRoute(reversedTrip(trip)), direction: 'forward', byRoad: false };
 }
 
 /** Finds significant direction changes along an evenly spaced path. */

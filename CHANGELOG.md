@@ -2,6 +2,21 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-17
+
+### Added
+- **A legal way back for driving and cycling** ([ADR 0017](docs/decisions/0017-legal-way-back-by-road.md)). Retracing the exact line is right on foot but wrong in a car: on a divided highway, flyover or one-way street the way back must use the other side, which can be far away, with different exits and on-ramps.
+  - For Drive and Ride, after a trip is snapped, the routing service plans the way back from B to A. Checkpoints every 1.5 km (1 km riding) along the outbound roads must be met *heading the opposite way*, up to 100 m to the side, which keeps the route on the opposite carriageway of the same roads.
+  - Checkpoints that can't be reached legally are dropped; detours are rejected; the plain best route is the last resort.
+  - The way back is stored with the trip, covered by the offline map, and guided with street names.
+  - The trip menu can switch back to retracing the exact line. Walking always retraces.
+- **GPS gaps filled by road.** Where a recording has no points for 300 m or more (for example, the website with the screen off), snapping no longer draws a straight line. It asks the routing service for the road between the two ends. Trips show "GPS lost for 3.7 km" until filled, then "GPS gaps filled by road".
+- **Website: "Recording paused while the screen was off"** appears when you come back to a recording after the screen was off, explaining that phones stop GPS for websites and pointing to the Android app.
+- **Android app: a one-time prompt** on the first recording to set Trailback's battery use to Unrestricted, with a button to open the settings. Some phones (Tecno, Infinix, Xiaomi, Samsung and others) stop background apps otherwise.
+
+### Changed
+- Requests to the routing server, for matching and routing together, are spaced at least 1.1 s apart, per its usage policy.
+
 ## [0.10.0] - 2026-12-17
 
 ### Changed: new look ("wayfinding signage", [ADR 0016](docs/decisions/0016-wayfinding-signage-design.md))

@@ -187,7 +187,7 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn,
 
       {isDemo && (
         <p className="note">
-          {route.direction === 'forward' ? 'Demo: simulating a walk along the trip from its start.' : 'Demo: simulating the walk back along the recorded path.'}
+          {route.direction === 'forward' ? 'Demo: simulating a walk along the trip from its start.' : route.byRoad ? 'Demo: simulating the way back by road.' : 'Demo: simulating the way back along the recorded path.'}
         </p>
       )}
     </section>

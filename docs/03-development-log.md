@@ -325,3 +325,22 @@ Report: "it told me to turn with 20 m away", and after leaving the path and comi
    - Contrast was calculated for every text and fill pair. Red and green fills were darkened, and lighter text variants added for dark mode, to meet 4.5:1.
    - The screen tour was re-run in both themes and on a wide screen, with no errors.
    - All 120 tests pass.
+
+## 17 December 2026: v0.11 the way back by road, and GPS gaps
+
+1. **Field test 2:** "Test 2 two way", a 24.4 km drive recorded on the website. Decoding the link showed four gaps of 3.7, 5.8, 3.9 and 5.3 km: about 19 of 24 km had no recorded road. The cause was the screen being off (phones stop GPS for web pages).
+2. **The owner's question:** on divided highways, flyovers and one-way roads, how does a driver go back? Reversing the line is wrong for vehicles.
+3. **Built** ([ADR 0017](decisions/0017-legal-way-back-by-road.md)):
+   - `domain/legalReturn.ts`: checkpoints, the request with reversed bearings and radiuses, fallbacks, and the detour check.
+   - `domain/gaps.ts`.
+   - `services/matching/osrmRouter.ts`: route requests, gap filling and the planner, with one shared request pace.
+   - Snapping split at gaps.
+   - `buildReturnRoute` uses `Trip.wayBack` for Drive and Ride.
+   - Trip menu options, trip tags, the offline map covering the way back, the website screen-off notice, and the Android battery prompt.
+4. **Tests:** 13 new (133 total), including:
+   - a divided highway (the way back on the southbound side, 40 m away, is not "off route");
+   - fallbacks (all checkpoints, then every second, then none);
+   - gap filling;
+   - the documented OSRM route response shape.
+
+   A browser run checked the tags, the menu, the dialog wording, guidance on the planned route ("Continue on Thika Road"), switching to retracing, and the screen-off notice. No errors.

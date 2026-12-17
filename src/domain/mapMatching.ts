@@ -129,6 +129,24 @@ const roadName = (step: OsrmStep): string => {
   return (name || ref).slice(0, 60);
 };
 
+/** Builds one named line from OSRM matchings or routes (both have the same legs → steps shape). */
+function namedFromItems(items: readonly OsrmMatching[]): NamedPath | null {
+  const out: NamedPath = { path: [], names: [] };
+  const push = (p: LatLng, name: string) => {
+    const last = out.path[out.path.length - 1];
+    if (last && distanceM(last, p) < 0.5) return; // steps share their end points
+    out.path.push(p);
+    out.names.push(name);
+  };
+  for (const m of items) {
+    const steps = m.legs?.flatMap((leg) => leg.steps ?? []) ?? [];
+    const fromSteps = steps.flatMap((step) => toPoints(step.geometry?.coordinates).map((p) => ({ p, name: roadName(step) })));
+    if (fromSteps.length > 1) fromSteps.forEach(({ p, name }) => push(p, name));
+    else toPoints(m.geometry?.coordinates).forEach((p) => push(p, ''));
+  }
+  return out.path.length > 1 ? out : null;
+}
+
 /**
  * Reads an OSRM match response with street names. The line is built from the
  * steps (each step is one road), so every point knows its street; without
@@ -139,20 +157,15 @@ export function parseNamedMatchResponse(json: unknown): NamedPath | null {
   if (typeof json !== 'object' || json === null) return null;
   const body = json as { code?: unknown; matchings?: unknown };
   if (body.code !== 'Ok' || !Array.isArray(body.matchings)) return null;
-  const out: NamedPath = { path: [], names: [] };
-  const push = (p: LatLng, name: string) => {
-    const last = out.path[out.path.length - 1];
-    if (last && distanceM(last, p) < 0.5) return; // steps share their end points
-    out.path.push(p);
-    out.names.push(name);
-  };
-  for (const m of body.matchings as OsrmMatching[]) {
-    const steps = m.legs?.flatMap((leg) => leg.steps ?? []) ?? [];
-    const fromSteps = steps.flatMap((step) => toPoints(step.geometry?.coordinates).map((p) => ({ p, name: roadName(step) })));
-    if (fromSteps.length > 1) fromSteps.forEach(({ p, name }) => push(p, name));
-    else toPoints(m.geometry?.coordinates).forEach((p) => push(p, ''));
-  }
-  return out.path.length > 1 ? out : null;
+  return namedFromItems(body.matchings as OsrmMatching[]);
+}
+
+/** Reads an OSRM route response (the best route only), with street names. Null when there is no route. */
+export function parseNamedRouteResponse(json: unknown): NamedPath | null {
+  if (typeof json !== 'object' || json === null) return null;
+  const body = json as { code?: unknown; routes?: unknown };
+  if (body.code !== 'Ok' || !Array.isArray(body.routes) || body.routes.length === 0) return null;
+  return namedFromItems([body.routes[0] as OsrmMatching]);
 }
 
 /**
@@ -189,9 +202,12 @@ export function pathLength(path: readonly LatLng[]): number {
   return total;
 }
 
-/** Accepts a snapped path only if its length is in line with the raw track's. */
-export function assessMatch(raw: readonly LatLng[], matched: readonly LatLng[]): { accepted: boolean; ratio: number } {
-  const rawLength = pathLength(raw);
+/**
+ * Accepts a snapped path only if its length is in line with the raw track's.
+ * `extraM` is length legitimately added by filling GPS gaps with roads.
+ */
+export function assessMatch(raw: readonly LatLng[], matched: readonly LatLng[], extraM = 0): { accepted: boolean; ratio: number } {
+  const rawLength = pathLength(raw) + extraM;
   if (rawLength === 0 || matched.length < 2) return { accepted: false, ratio: 0 };
   const ratio = pathLength(matched) / rawLength;
   return { accepted: ratio >= MATCHING.minLengthRatio && ratio <= MATCHING.maxLengthRatio, ratio };

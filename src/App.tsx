@@ -8,7 +8,6 @@ import { Dock } from './components/Dock.tsx';
 import { StopEditor } from './components/StopEditor.tsx';
 import { StopsList } from './components/StopsList.tsx';
 import { TripEditor } from './components/TripEditor.tsx';
-import type { EditResult } from './domain/tripEdit.ts';
 import { deletePhotos } from './services/storage/photoStore.ts';
 import { stopLabel } from './domain/recorder.ts';
 import { HomeScreen } from './screens/HomeScreen.tsx';
@@ -20,7 +19,10 @@ import { useLocationPreview } from './hooks/useLocationPreview.ts';
 import { useHeading } from './hooks/useHeading.ts';
 import { requestCompassPermission } from './services/compass.ts';
 import { currentTheme, onThemeChange, setThemeChoice, THEME_LABEL, themeChoice, type ThemeChoice } from './services/theme.ts';
-import { buildRoute, type RouteDirection } from './domain/returnRoute.ts';
+import { buildRoute, usesWayBack, type RouteDirection } from './domain/returnRoute.ts';
+import { needsLegalReturn } from './domain/legalReturn.ts';
+import { cleanPath, type EditResult } from './domain/tripEdit.ts';
+import { planWayBack } from './services/matching/osrmRouter.ts';
 import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
 import { gpxToTrip, tripToGpx } from './domain/gpx.ts';
@@ -29,7 +31,7 @@ import { shareLink, shareLinkFor } from './services/share.ts';
 import { sharedDataIn, unpackSharedData } from './services/shareLink.ts';
 import { formatDateTime, formatDistance } from './domain/format.ts';
 import { tripPath, type LatLng, type Stop, type StopDetails, type Trip, type TravelMode } from './domain/types.ts';
-import { inferTravelMode, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
+import { inferTravelMode, pathLength, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
 import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
 import { openAppSettings } from './services/location/nativeLocationSource.ts';
 import { isNativeApp } from './services/platform.ts';
@@ -133,6 +135,32 @@ export function App({ repo }: { repo: TripRepository }) {
     });
   }, []);
 
+  /**
+   * Plans the legal way back by road for Drive and Ride (domain/legalReturn.ts) and saves it with
+   * the trip. Quiet: without signal the way back simply retraces the line, and it can be planned later.
+   */
+  const planTripWayBack = useCallback(
+    async (tripId: string) => {
+      const trip = repo.list().find((t) => t.id === tripId);
+      const mode = trip ? (trip.travelMode ?? inferTravelMode(trip.points)) : 'walk';
+      if (!trip || !needsLegalReturn(mode)) return;
+      setBusyFor(trip.id, 'Planning the way back by road…');
+      try {
+        const wayBack = await planWayBack(cleanPath(tripPath(trip)), mode);
+        const latest = repo.list().find((t) => t.id === tripId);
+        if (wayBack && latest) {
+          guarded(() => repo.save({ ...latest, wayBack }));
+          refreshTrips();
+        }
+      } catch {
+        /* offline: the way back retraces the line until it can be planned */
+      } finally {
+        setBusyFor(tripId, null);
+      }
+    },
+    [repo, guarded, refreshTrips, setBusyFor],
+  );
+
   /** Snaps a trip's track to roads/paths and saves the result. `quiet` hides failures (used right after saving). */
   const snapTrip = useCallback(
     async (trip: Trip, quiet = false, mode: TravelMode = trip.travelMode ?? inferTravelMode(trip.points)) => {
@@ -145,17 +173,21 @@ export function App({ repo }: { repo: TripRepository }) {
         if (!latest) return;
         guarded(() => repo.save({ ...latest, travelMode: mode, matched, useRawPath: false }));
         refreshTrips();
-        notify(matched.coverage < 0.99 ? `Snapped ${Math.round(matched.coverage * 100)}% of the trip to roads` : 'Snapped to roads');
+        const gaps = matched.filledGaps ? ` · ${matched.filledGaps} GPS ${matched.filledGaps === 1 ? 'gap' : 'gaps'} filled by road` : '';
+        notify(`${matched.coverage < 0.99 ? `Snapped ${Math.round(matched.coverage * 100)}% of the trip to roads` : 'Snapped to roads'}${gaps}`);
+        void planTripWayBack(trip.id);
       } catch (e) {
         const latest = repo.list().find((t) => t.id === trip.id);
         if (latest && latest.travelMode !== mode) guarded(() => repo.save({ ...latest, travelMode: mode }));
         refreshTrips();
+        // Matching failed, but a way back by road may still be possible (not when offline).
+        if (!(e instanceof MatchingError && e.reason === 'offline')) void planTripWayBack(trip.id);
         if (!quiet) notify(e instanceof MatchingError ? e.message : 'Could not snap this trip to roads.');
       } finally {
         setBusyFor(trip.id, null);
       }
     },
-    [repo, guarded, notify, refreshTrips, setBusyFor],
+    [repo, guarded, notify, refreshTrips, setBusyFor, planTripWayBack],
   );
 
   const saveMapOffline = async (trip: Trip) => {
@@ -165,7 +197,8 @@ export function App({ repo }: { repo: TripRepository }) {
     }
     setBusyFor(trip.id, 'Saving map… 0%');
     try {
-      const record = await saveRouteOffline(trip.id, tripPath(trip), ({ done, total }) =>
+      // Cover both the outbound line and the way back by road (they can be on different roads).
+      const record = await saveRouteOffline(trip.id, [...tripPath(trip), ...(trip.wayBack?.path ?? [])], ({ done, total }) =>
         setBusyFor(trip.id, `Saving map… ${Math.round((done / total) * 100)}%`),
       );
       setOfflineIds(new Set(Object.keys(offlineRecords())));
@@ -251,7 +284,48 @@ export function App({ repo }: { repo: TripRepository }) {
     setFollow(true);
     setMode('recording');
     recorder.start(tripLocationSource);
+    // Android app, first recording: some phones' battery savers stop background apps even with
+    // location permission. Point the user to the one setting that prevents gaps. Shown once.
+    if (isNativeApp() && !readFlag(BATTERY_TIP_KEY)) {
+      writeFlag(BATTERY_TIP_KEY, true);
+      setDialog({
+        title: 'Keep recording with the screen off',
+        message:
+          'Trailback records in your pocket, but some phones (Tecno, Infinix, Xiaomi, Samsung and others) stop apps in the background to save battery. ' +
+          'In Settings, open Battery and set Trailback to Unrestricted (or "No restrictions") to avoid gaps.',
+        actions: [{ label: 'Not now' }, { label: 'Open settings', tone: 'primary', onSelect: openAppSettings }],
+      });
+    }
   };
+
+  // Website: phones stop GPS for web pages while the screen is off. If that happened during a
+  // recording, say so once, and point to the Android app (the gap is filled by road when saved).
+  const screenOffWarned = useRef(false);
+  useEffect(() => {
+    if (mode !== 'recording' || isDemo || isNativeApp()) {
+      screenOffWarned.current = false;
+      return;
+    }
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt && Date.now() - hiddenAt > 10_000 && !screenOffWarned.current) {
+        screenOffWarned.current = true;
+        setDialog({
+          title: 'Recording paused while the screen was off',
+          message:
+            'Phones stop GPS for websites when the screen is off or you switch app, so part of this trip was not recorded. ' +
+            'When you save, Trailback fills the gap with the road route. To record with the screen off, use the Trailback Android app.',
+          actions: [{ label: 'OK', tone: 'primary' }],
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [mode, isDemo]);
 
   const startDemoRecording = () => {
     preview.stop();
@@ -359,7 +433,9 @@ export function App({ repo }: { repo: TripRepository }) {
       message:
         (forward
           ? `Follow “${trip.name}” from ${first} to ${last}, the way it was recorded (${formatDistance(trip.distanceM)}). Start at ${first}.`
-          : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`) +
+          : usesWayBack(trip)
+            ? `Back from ${last} to ${first} by road (${formatDistance(pathLength(trip.wayBack!.path))}), keeping to the roads you used, on the correct side for one-way streets and divided roads.`
+            : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`) +
         ` Directions are set for ${TRAVEL_MODE_LABEL[trip.travelMode ?? inferTravelMode(trip.points)].toLowerCase()}; change it in the trip menu.`,
       actions: [
         { label: 'Cancel' },
@@ -390,6 +466,14 @@ export function App({ repo }: { repo: TripRepository }) {
           : { label: 'Follow the raw GPS line instead', icon: 'road', groupStart: true, onSelect: () => setRawPath(trip, true) };
     const first = trip.stops[0]?.label ?? 'start';
     const last = trip.stops[trip.stops.length - 1]?.label ?? 'end';
+    // Drive/Ride: the way back by road (the legal way, other side of divided roads) or the exact line.
+    const wayBackAction: DialogAction[] = !needsLegalReturn(mode) || working
+      ? []
+      : !trip.wayBack || trip.wayBack.mode !== mode
+        ? [{ label: 'Plan the way back by road', icon: 'route', onSelect: () => void planTripWayBack(trip.id) }]
+        : trip.retraceExactly
+          ? [{ label: 'Way back: use the roads (one-way rules)', icon: 'route', onSelect: () => setRetrace(trip, false) }]
+          : [{ label: 'Way back: retrace my exact line instead', icon: 'route', onSelect: () => setRetrace(trip, true) }];
     const credits = trip.matched
       ? ` Roads matched by ${MATCH_PROVIDER.name}. Map data © OpenStreetMap contributors; spot a mistake? openstreetmap.org/fixthemap`
       : '';
@@ -410,6 +494,7 @@ export function App({ repo }: { repo: TripRepository }) {
           ? []
           : [
               roadAction,
+              ...wayBackAction,
               { label: `Travel mode: ${TRAVEL_MODE_LABEL[mode]}`, icon: 'mode', onSelect: () => askTravelMode(trip) } satisfies DialogAction,
               { label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', icon: 'map', onSelect: () => void saveMapOffline(trip) } satisfies DialogAction,
             ]),
@@ -535,6 +620,13 @@ export function App({ repo }: { repo: TripRepository }) {
       if (result.pathChanged && original.matched) void snapTrip(result.trip, true);
     });
   };
+
+  const setRetrace = (trip: Trip, retraceExactly: boolean) =>
+    guarded(() => {
+      repo.save({ ...trip, retraceExactly });
+      refreshTrips();
+      notify(retraceExactly ? 'The way back retraces your exact line' : 'The way back uses the roads, the legal way');
+    });
 
   const setRawPath = (trip: Trip, useRawPath: boolean) =>
     guarded(() => {
@@ -876,6 +968,7 @@ export function App({ repo }: { repo: TripRepository }) {
 }
 
 const COMPASS_KEY = 'trailback.compass';
+const BATTERY_TIP_KEY = 'trailback.batteryTip';
 
 /** Reads an on/off setting; off by default. */
 function readFlag(key: string): boolean {

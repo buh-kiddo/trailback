@@ -2,6 +2,8 @@ import { Icon } from '../components/Icon.tsx';
 import { RouteThumbnail } from '../components/RouteThumbnail.tsx';
 import { formatDay, formatDistance } from '../domain/format.ts';
 import { tripPath, type Trip } from '../domain/types.ts';
+import { findRecordingGaps } from '../domain/gaps.ts';
+import { usesWayBack } from '../domain/returnRoute.ts';
 
 interface HomeScreenProps {
   trips: readonly Trip[];
@@ -114,10 +116,24 @@ export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRe
 function TripTags({ trip, busy, offline }: { trip: Trip; busy?: string; offline: boolean }) {
   const snapped = Boolean(trip.matched && !trip.useRawPath);
   const shared = Boolean(trip.receivedAt);
-  if (!busy && !snapped && !offline && !shared) return null;
+  const byRoad = usesWayBack(trip);
+  // GPS lost while recording (e.g. the website with the screen off). Received trips have no times to tell.
+  const lostM = shared ? 0 : findRecordingGaps(trip.points).reduce((m, g) => m + g.lengthM, 0);
+  const filled = Boolean(trip.matched?.filledGaps) && !trip.useRawPath;
+  if (!busy && !snapped && !offline && !shared && !byRoad && !lostM) return null;
   return (
     <span className="tags">
       {shared && <span className="tag tag--shared">Shared with you</span>}
+      {lostM > 0 && (
+        <span className={`tag ${filled ? 'tag--good' : 'tag--warn'}`} title="GPS stopped recording for part of the trip">
+          {filled ? `GPS gaps filled by road` : `GPS lost for ${formatDistance(lostM)}`}
+        </span>
+      )}
+      {byRoad && (
+        <span className="tag tag--good">
+          <Icon name="route" size={12} /> Way back by road
+        </span>
+      )}
       {busy && <span className="tag tag--busy">{busy}</span>}
       {snapped && (
         <span className="tag tag--good">

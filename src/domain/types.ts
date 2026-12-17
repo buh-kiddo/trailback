@@ -57,6 +57,24 @@ export interface MatchedRoute {
   coverage: number;
   /** Added in v0.9: street names along `path` (missing on trips snapped by earlier versions). */
   streets?: StreetRun[];
+  /** Added in v0.11: how many GPS gaps were joined by road (a routed path) instead of a straight line. */
+  filledGaps?: number;
+}
+
+/**
+ * Added in v0.11: the legal way back for Drive and Ride, planned by a routing
+ * service from the last stop to the first (see domain/legalReturn.ts). Stored
+ * with the trip, so it also works offline.
+ */
+export interface WayBack {
+  /** From the last stop to the first, in travel order. */
+  path: LatLng[];
+  streets?: StreetRun[];
+  mode: TravelMode;
+  provider: string;
+  plannedAt: number;
+  /** Checkpoints on the outbound roads the plan kept to (0 = plain best route). */
+  checkpoints: number;
 }
 
 /** A finished, saved recording. */
@@ -76,6 +94,10 @@ export interface Trip {
   useRawPath?: boolean;
   /** Added in v0.8: set when the trip came from someone else (a share link or a GPX file), with when it arrived. */
   receivedAt?: number;
+  /** Added in v0.11: the legal way back by road, for Drive and Ride. */
+  wayBack?: WayBack;
+  /** The user chose to retrace the recorded line exactly even though a way back by road exists. */
+  retraceExactly?: boolean;
 }
 
 /** The line the app draws and guides along: the snapped route when there is one, else the raw GPS track. */

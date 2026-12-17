@@ -174,6 +174,8 @@ const PATHS = {
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0L5 13.3a4 4 0 0 0 5.7 5.7l1.3-1.3" />,
   file: <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />,
   layers: <path d="m12 4 9 5-9 5-9-5zM3 14l9 5 9-5" />,
+  /** Two carriageways, one each way: the way back by road. */
+  route: <path d="M8 20V5M5 8l3-3 3 3M16 4v15M13 16l3 3 3-3" />,
   north: (
     <>
       <path className="needle-n" d="M12 2.5 15.5 12h-7z" stroke="none" fill="currentColor" />

@@ -195,6 +195,7 @@ export function applyEdit(trip: Trip, edit: TripEdit): EditResult {
   if (pathChanged) {
     delete edited.matched;
     delete edited.useRawPath;
+    delete edited.wayBack;
   }
   return { trip: edited, droppedStops, pathChanged };
 }

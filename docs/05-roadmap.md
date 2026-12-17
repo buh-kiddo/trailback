@@ -41,7 +41,14 @@ Ordered by value to users.
 
 All 15 improvements from the first review are done.
 
+## Done in v0.11
+
+- ~~Legal way back for driving and riding~~ (opposite carriageway, ramps, one-ways) ([ADR 0017](decisions/0017-legal-way-back-by-road.md)).
+- ~~GPS gaps filled by road~~; screen-off warning on the website; battery prompt in the app.
+
 ## Next
+
+- **Native voice and file export in the Android app** (text-to-speech and file-sharing plugins): voice directions and *Export GPX* / *Save backup* probably don't work inside the app today.
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).
 - **iPhone app** (needs a Mac and an Apple developer account; the code is ready for `npx cap add ios`).

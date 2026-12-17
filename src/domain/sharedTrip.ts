@@ -137,8 +137,11 @@ export function tripFromSharedPayload(data: unknown, id: string, now: number): T
 /** The same trip, travelled the other way: used to follow a trip from its start (A → D). */
 export function reversedTrip(trip: Trip): Trip {
   const last = trip.points.length - 1;
+  // The way back by road belongs to the original direction only.
+  const rest: Trip = { ...trip };
+  delete rest.wayBack;
   return {
-    ...trip,
+    ...rest,
     points: [...trip.points].reverse(),
     ...(trip.matched
       ? {

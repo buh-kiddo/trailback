@@ -5,10 +5,13 @@ import {
   MATCHING,
   OSRM_PROFILE,
   parseNamedMatchResponse,
+  pathLength,
   stitchNamed,
   thinTrack,
   type NamedPath,
 } from '../../domain/mapMatching.ts';
+import { GAPS, splitAtGaps } from '../../domain/gaps.ts';
+import { politePause, routeAcrossGap } from './osrmRouter.ts';
 import { compressStreets } from '../../domain/streets.ts';
 import type { MatchedRoute, TrackPoint, TravelMode } from '../../domain/types.ts';
 
@@ -27,7 +30,6 @@ export const MATCH_PROVIDER = {
   endpoint: (mode: TravelMode) => `https://routing.openstreetmap.de/routed-${OSRM_PROFILE[mode]}/match/v1/driving/`,
 };
 
-const REQUEST_GAP_MS = 1100;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export class MatchingError extends Error {
@@ -49,39 +51,76 @@ export interface SnapOptions {
  * nothing at all could be matched or the result does not resemble the trip.
  */
 export async function snapToRoads(points: readonly TrackPoint[], mode: TravelMode, options: SnapOptions = {}): Promise<MatchedRoute> {
-  const chunks = chunkWithOverlap(thinTrack(points), MATCHING.maxPointsPerRequest);
-  if (chunks.length === 0) throw new MatchingError('poor-match', 'The trip is too short to snap.');
+  // GPS gaps (no fixes for hundreds of metres, e.g. the website with the screen off) are not
+  // matched: each continuous run is matched on its own, and each gap is filled with the road route.
+  const runs = splitAtGaps(thinTrack(points), GAPS.minGapM);
+  const chunksPerRun = runs.map((run) => (run.length >= 2 ? chunkWithOverlap(run, MATCHING.maxPointsPerRequest) : []));
+  const chunkCount = chunksPerRun.reduce((n, c) => n + c.length, 0);
+  const steps = chunkCount + runs.length - 1;
+  if (steps <= 0) throw new MatchingError('poor-match', 'The trip is too short to snap.');
 
   const parts: NamedPath[] = [];
   let matchedChunks = 0;
   let networkFailures = 0;
-
-  for (let i = 0; i < chunks.length; i++) {
+  let filledGaps = 0;
+  /** Extra length the road adds over the straight jumps it replaces, so the length check allows for it. */
+  let gapExtraM = 0;
+  let done = 0;
+  const abortIfAsked = () => {
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (i > 0) await delay(REQUEST_GAP_MS, options.signal);
-    const chunk = chunks[i]!;
-    const matched = await matchChunk(chunk, mode, options.signal).catch((e: unknown) => {
-      if (e instanceof DOMException && e.name === 'AbortError' && options.signal?.aborted) throw e;
+  };
+  const raw = (pts: readonly TrackPoint[]): NamedPath => ({ path: pts.map(({ lat, lng }) => ({ lat, lng })), names: pts.map(() => '') });
+
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r]!;
+    if (chunksPerRun[r]!.length === 0) parts.push(raw(run));
+    for (const chunk of chunksPerRun[r]!) {
+      abortIfAsked();
+      await politePause();
+      const matched = await matchChunk(chunk, mode, options.signal).catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === 'AbortError' && options.signal?.aborted) throw e;
+        networkFailures += 1;
+        return null;
+      });
+      if (matched) matchedChunks += 1;
+      parts.push(matched ?? raw(chunk));
+      options.onProgress?.(++done, steps);
+    }
+    const next = runs[r + 1];
+    if (!next) continue;
+    // The gap between this run and the next: the road route, or the straight jump if there is none.
+    abortIfAsked();
+    const a = run[run.length - 1]!;
+    const b = next[0]!;
+    const route = await routeAcrossGap(a, b, mode).catch(() => {
       networkFailures += 1;
       return null;
     });
-    if (matched) matchedChunks += 1;
-    parts.push(matched ?? { path: chunk.map(({ lat, lng }) => ({ lat, lng })), names: chunk.map(() => '') });
-    options.onProgress?.(i + 1, chunks.length);
+    if (route) {
+      filledGaps += 1;
+      gapExtraM += pathLength(route.path) - pathLength([a, b]);
+      parts.push(route);
+    }
+    options.onProgress?.(++done, steps);
   }
 
-  if (matchedChunks === 0) {
-    throw networkFailures === chunks.length
+  if (matchedChunks === 0 && filledGaps === 0) {
+    throw networkFailures >= steps
       ? new MatchingError('offline', 'Could not reach the road-matching service. Check your connection and try again.')
       : new MatchingError('poor-match', 'No roads or paths matched this trip.');
   }
 
   const { path, names } = stitchNamed(parts);
-  const { accepted } = assessMatch(points, path);
+  const { accepted } = assessMatch(points, path, gapExtraM);
   if (!accepted) throw new MatchingError('poor-match', 'The snapped route did not resemble the recording, so the GPS line was kept.');
 
-  const route: MatchedRoute = { path, mode, provider: MATCH_PROVIDER.name, matchedAt: Date.now(), coverage: matchedChunks / chunks.length };
-  return names.some(Boolean) ? { ...route, streets: compressStreets(names) } : route;
+  const coverage = chunkCount ? matchedChunks / chunkCount : 1;
+  const route: MatchedRoute = { path, mode, provider: MATCH_PROVIDER.name, matchedAt: Date.now(), coverage };
+  return {
+    ...route,
+    ...(names.some(Boolean) ? { streets: compressStreets(names) } : {}),
+    ...(filledGaps ? { filledGaps } : {}),
+  };
 }
 
 async function matchChunk(chunk: readonly TrackPoint[], mode: TravelMode, signal?: AbortSignal): Promise<NamedPath | null> {
@@ -99,14 +138,4 @@ async function matchChunk(chunk: readonly TrackPoint[], mode: TravelMode, signal
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
   }
-}
-
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const id = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(id);
-      reject(new DOMException('Aborted', 'AbortError'));
-    });
-  });
 }
