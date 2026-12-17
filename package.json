@@ -1,6 +1,6 @@
 {
   "name": "trailback",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Record a trip through several stops, then get guided back the exact way you came.",
   "type": "module",
@@ -15,16 +15,23 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android"
   },
   "dependencies": {
-    "leaflet": "^1.9.4",
+    "@capacitor-community/background-geolocation": "^1.2.26",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/local-notifications": "^7.0.0",
+    "maplibre-gl": "^5.24.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
     "@eslint/js": "^9.17.0",
-    "@types/leaflet": "^1.9.14",
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

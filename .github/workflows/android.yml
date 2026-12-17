@@ -1,0 +1,80 @@
+# Source copy of the Android build workflow. Install it as .github/workflows/android.yml
+# (the publish script does this; or copy it by hand).
+#
+# Builds the Android app (APK) on GitHub's servers on every push to main and
+# publishes it as the "Trailback for Android (latest)" release, so it can be
+# downloaded straight onto a phone. No Android Studio needed.
+name: Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Test and build the web app
+        run: |
+          npm test
+          npm run build
+
+      - name: Create the Android project
+        run: |
+          npx cap add android
+          node scripts/configure-android.mjs
+
+      - name: App icon
+        continue-on-error: true # cosmetic: falls back to the default icon
+        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#2f6bff' --iconBackgroundColorDark '#2f6bff'
+
+      - name: Copy web app into Android project
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk trailback.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trailback-android
+          path: trailback.apk
+
+      - name: Publish as the latest Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest trailback.apk \
+            --title "Trailback for Android (latest)" \
+            --prerelease \
+            --notes "Built from ${GITHUB_SHA::7}. On your Android phone: download trailback.apk, open it, and allow installing from this source when asked. Installing a newer build keeps your trips."

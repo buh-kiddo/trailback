@@ -7,6 +7,9 @@ Each file records one significant technical decision: the context, what was deci
 | [0001](0001-installable-web-app-with-react-typescript-vite.md) | Installable web app with React, TypeScript and Vite | Accepted |
 | [0002](0002-pure-domain-and-ports.md) | Pure domain logic behind ports for location and storage | Accepted |
 | [0003](0003-local-storage-behind-a-repository.md) | localStorage behind a repository interface | Accepted |
-| [0004](0004-leaflet-and-openstreetmap.md) | Leaflet with OpenStreetMap tiles | Accepted |
+| [0004](0004-leaflet-and-openstreetmap.md) | Leaflet with OpenStreetMap tiles | Superseded by 0007 |
 | [0005](0005-node-test-runner.md) | Node's built-in test runner for unit tests | Accepted |
 | [0006](0006-github-pages-via-actions.md) | GitHub Actions and GitHub Pages for checks and hosting | Accepted |
+| [0007](0007-vector-maps-with-offline-download.md) | Vector maps from OpenFreeMap, with offline download per trip | Accepted |
+| [0008](0008-snap-to-roads-with-osrm.md) | Snap to roads with OSRM map matching | Accepted |
+| [0009](0009-native-android-app-with-capacitor.md) | Native Android app with Capacitor, built by GitHub Actions | Accepted |

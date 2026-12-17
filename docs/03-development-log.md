@@ -113,3 +113,34 @@ Reported after publishing to GitHub Pages: (1) the map showed "API key required"
 2. **GPS:** GPS was only started by *Start recording*, so the home screen's "GPS off" chip was a dead end. It is now a **Turn on GPS** button (`useLocationPreview` hook) that shows your position on the map and triggers the browser's permission prompt before a trip.
 3. **Help when blocked:** `locationHelp.ts` gives step-by-step instructions for Android/Chrome or iPhone/Safari, shown in a dialog whenever location is blocked or unavailable, on the home screen or mid-trip.
 4. **Checked** with location allowed (blue dot, "GPS ±8 m" in green) and blocked (help dialog), plus the full demo flow. One slip was caught in review: an edit had turned every GPS dot red; it was fixed before release.
+
+## 16 December 2026 (late night): v0.3 snap to roads, offline maps, Android app
+
+Request: build improvements 1 (snap to roads), 5 (native app) and 6 (offline maps).
+
+1. **Research first.** Checked the rules before building:
+   - OpenStreetMap's tile server **forbids** offline downloads ("Save area for later" features are blocked), so offline maps needed another source.
+   - OpenFreeMap allows offline downloads within 3,000 tiles / 50 MB, 4 parallel requests ([ADR 0007](decisions/0007-vector-maps-with-offline-download.md)).
+   - The FOSSGIS OSRM server allows 1 request per second, no heavy use, with attribution ([ADR 0008](decisions/0008-snap-to-roads-with-osrm.md)).
+   - The community background-geolocation plugin supports Capacitor 7 and needs `useLegacyBridge` ([ADR 0009](decisions/0009-native-android-app-with-capacitor.md)).
+2. **Domain logic (tested):**
+   - `mapMatching.ts`: travel-mode detection, thinning, chunking, query building, response parsing, stitching, a length sanity check.
+   - `tiles.ts`: slippy-map tile maths, route-corridor tile sets, fitting a tile budget.
+   - `tripPath()` chooses the snapped or the raw line, and the way back uses it.
+3. **Services:**
+   - `osrmMatcher.ts`: rate-limited, falls back per section, clear errors when offline.
+   - `mapCache.ts`: the `tbmap://` protocol, cache-first tiles and network-first index.
+   - `offlineMaps.ts`: corridor download, 4 at a time, within limits.
+   - `nativeLocationSource.ts`: Android background GPS with notification permission.
+4. **Map engine** moved from Leaflet to MapLibre (`mapEngine.ts`), type-checked against MapLibre's own type definitions.
+5. **UI:**
+   - Trips are snapped automatically after saving.
+   - Trip cards show *On roads* / *Offline map* / progress.
+   - The trip menu (now a list) offers: snap / follow raw line, travel mode, save map offline, rename, export, delete.
+   - The Android app gets an *Open settings* button when location is refused, and a recording note that it works with the screen locked.
+6. **Android build:** `capacitor.config.ts`; `scripts/configure-android.mjs` sets permissions, version and signing (tested against a mock project, safe to rerun); `ci/android.yml` builds the APK on GitHub and publishes it as a release; icon sources in `assets/`; a fixed test signing key in `android-signing/`.
+7. **Bug caught in review:** the service worker deleted every cache it did not recognise when updating, which would have wiped saved offline maps. It now only touches its own caches.
+8. **Checked:**
+   - 52 unit tests pass, including the matching client against a fake OSRM server (profile choice, 90-point chunks, about 1 s spacing, offline and no-match errors) and the map protocol (URL rewriting, binary tiles).
+   - Full app flow in a phone-sized browser: demo → auto-snap (offline: fails quietly) → trip menu → travel mode → offline save (offline: friendly error) → way back → arrival, with no errors.
+   - The map engine was type-checked against MapLibre's real definitions but driven by a stand-in during the browser test. MapLibre itself, the Capacitor packages and the APK build are first exercised by GitHub Actions and on the phone.

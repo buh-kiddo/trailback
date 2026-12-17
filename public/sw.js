@@ -1,18 +1,19 @@
 /*
- * Trailback service worker.
+ * Trailback service worker (web version only; the Android app ships its files).
  *
- * Strategy:
- *  - App files (same origin): network first, falling back to cache, so updates
- *    arrive immediately when online and the app still opens with no signal.
- *  - Map tiles (OpenStreetMap): cache first, keeping up to MAX_TILES, so areas
- *    you have already viewed still show when the connection drops on the way back.
+ * App files (same origin): network first, falling back to cache, so updates
+ * arrive immediately when online and the app still opens with no signal.
  *
- * Bump CACHE_VERSION to discard old caches after a breaking change.
+ * Map data is NOT handled here: the app caches it itself
+ * (src/services/maps/mapCache.ts), which also works inside the Android app.
+ * This worker must never delete those caches.
+ *
+ * Bump CACHE_VERSION to discard old app-file caches after a breaking change.
  */
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const APP_CACHE = `trailback-app-${CACHE_VERSION}`;
-const TILE_CACHE = `trailback-tiles-${CACHE_VERSION}`;
-const MAX_TILES = 1500;
+/** Caches this worker owns: current and older app caches, and the old tile cache from v0.2. */
+const OWNED = /^trailback-(app|tiles)-/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(APP_CACHE).then((cache) => cache.addAll(['./', './index.html'])));
@@ -23,7 +24,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![APP_CACHE, TILE_CACHE].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => OWNED.test(k) && k !== APP_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -32,12 +33,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-
-  if (url.hostname.endsWith('tile.openstreetmap.org')) {
-    event.respondWith(cacheFirstTile(request));
-  } else if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(request));
-  }
+  if (url.origin === self.location.origin) event.respondWith(networkFirst(request));
 });
 
 async function networkFirst(request) {
@@ -49,25 +45,4 @@ async function networkFirst(request) {
   } catch {
     return (await cache.match(request)) || (await cache.match('./index.html')) || Response.error();
   }
-}
-
-async function cacheFirstTile(request) {
-  const cache = await caches.open(TILE_CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  try {
-    const response = await fetch(request);
-    if (response.ok || response.type === 'opaque') {
-      await cache.put(request, response.clone());
-      trimCache(cache);
-    }
-    return response;
-  } catch {
-    return Response.error();
-  }
-}
-
-async function trimCache(cache) {
-  const keys = await cache.keys();
-  for (let i = 0; i < keys.length - MAX_TILES; i++) await cache.delete(keys[i]);
 }

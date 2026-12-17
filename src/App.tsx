@@ -15,8 +15,19 @@ import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
 import { tripToGpx } from './domain/gpx.ts';
 import { formatDistance } from './domain/format.ts';
-import type { LatLng, Stop, Trip } from './domain/types.ts';
-import { browserLocationSource } from './services/location/browserLocationSource.ts';
+import { tripPath, type LatLng, type Stop, type Trip, type TravelMode } from './domain/types.ts';
+import { inferTravelMode, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
+import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
+import { openAppSettings } from './services/location/nativeLocationSource.ts';
+import { isNativeApp } from './services/platform.ts';
+import { MatchingError, MATCH_PROVIDER, snapToRoads } from './services/matching/osrmMatcher.ts';
+import {
+  clearOfflineMaps,
+  forgetOfflineRecord,
+  offlineRecords,
+  offlineSupported,
+  saveRouteOffline,
+} from './services/maps/offlineMaps.ts';
 import { createSimulatedLocationSource } from './services/location/simulatedLocationSource.ts';
 import { locationHelp } from './services/location/locationHelp.ts';
 import type { LocationError } from './services/location/LocationSource.ts';
@@ -39,7 +50,10 @@ export function App() {
 
   const recorder = useRecording(repo);
   const nav = useReturnNavigation();
-  const preview = useLocationPreview(browserLocationSource);
+  const preview = useLocationPreview(previewLocationSource);
+  /** Background work per trip id ("Snapping to roads…", "Saving map… 40%"). */
+  const [busy, setBusy] = useState<Record<string, string>>({});
+  const [offlineIds, setOfflineIds] = useState<Set<string>>(() => new Set(Object.keys(offlineRecords())));
 
   const closeDialog = useCallback(() => setDialog(null), []);
   const notify = useCallback((message: string) => setToast(message), []);
@@ -50,24 +64,6 @@ export function App() {
   }, [toast]);
 
   const refreshTrips = useCallback(() => setTrips(repo.list()), [repo]);
-
-  /** Explains how to switch location on, for errors the user has to fix themselves. */
-  const showLocationHelp = useCallback((error: LocationError) => {
-    if (error.kind === 'timeout') return;
-    const help = locationHelp(error);
-    setDialog({ title: help.title, message: help.message, actions: [{ label: 'OK', tone: 'primary' }] });
-  }, []);
-
-  const turnOnGps = () => {
-    setFollow(true);
-    preview.start(showLocationHelp);
-  };
-
-  // A blocked permission while recording or navigating gets the same help.
-  const liveError = recorder.error ?? nav.error;
-  useEffect(() => {
-    if (liveError) showLocationHelp(liveError);
-  }, [liveError, showLocationHelp]);
 
   /** Runs a storage operation and shows a message instead of crashing if it fails. */
   const guarded = useCallback(
@@ -81,6 +77,90 @@ export function App() {
     },
     [notify],
   );
+
+  /** Explains how to switch location on, for errors the user has to fix themselves. */
+  const showLocationHelp = useCallback((error: LocationError) => {
+    if (error.kind === 'timeout') return;
+    const help = locationHelp(error);
+    const canOpenSettings = isNativeApp() && error.kind === 'permission-denied';
+    setDialog({
+      title: help.title,
+      message: help.message,
+      actions: canOpenSettings
+        ? [{ label: 'Not now' }, { label: 'Open settings', tone: 'primary', onSelect: openAppSettings }]
+        : [{ label: 'OK', tone: 'primary' }],
+    });
+  }, []);
+
+  const setBusyFor = useCallback((tripId: string, label: string | null) => {
+    setBusy((current) => {
+      const next = { ...current };
+      if (label) next[tripId] = label;
+      else delete next[tripId];
+      return next;
+    });
+  }, []);
+
+  /** Snaps a trip's track to roads/paths and saves the result. `quiet` hides failures (used right after saving). */
+  const snapTrip = useCallback(
+    async (trip: Trip, quiet = false, mode: TravelMode = trip.travelMode ?? inferTravelMode(trip.points)) => {
+      setBusyFor(trip.id, 'Snapping to roads…');
+      try {
+        const matched = await snapToRoads(trip.points, mode, {
+          onProgress: (done, total) => total > 1 && setBusyFor(trip.id, `Snapping to roads… ${Math.round((done / total) * 100)}%`),
+        });
+        const latest = repo.list().find((t) => t.id === trip.id);
+        if (!latest) return;
+        guarded(() => repo.save({ ...latest, travelMode: mode, matched, useRawPath: false }));
+        refreshTrips();
+        notify(matched.coverage < 0.99 ? `Snapped ${Math.round(matched.coverage * 100)}% of the trip to roads` : 'Snapped to roads');
+      } catch (e) {
+        const latest = repo.list().find((t) => t.id === trip.id);
+        if (latest && latest.travelMode !== mode) guarded(() => repo.save({ ...latest, travelMode: mode }));
+        refreshTrips();
+        if (!quiet) notify(e instanceof MatchingError ? e.message : 'Could not snap this trip to roads.');
+      } finally {
+        setBusyFor(trip.id, null);
+      }
+    },
+    [repo, guarded, notify, refreshTrips, setBusyFor],
+  );
+
+  const saveMapOffline = async (trip: Trip) => {
+    if (!offlineSupported()) {
+      notify('This browser cannot store maps for offline use.');
+      return;
+    }
+    setBusyFor(trip.id, 'Saving map… 0%');
+    try {
+      const record = await saveRouteOffline(trip.id, tripPath(trip), ({ done, total }) =>
+        setBusyFor(trip.id, `Saving map… ${Math.round((done / total) * 100)}%`),
+      );
+      setOfflineIds(new Set(Object.keys(offlineRecords())));
+      notify(`Map saved for offline use (${(record.bytes / 1_048_576).toFixed(1)} MB)`);
+    } catch (e) {
+      // A TypeError from fetch means no connection; anything else carries its own explanation.
+      notify(
+        e instanceof TypeError || !(e instanceof Error)
+          ? 'Could not download the map. Check your connection and try again.'
+          : e.message,
+      );
+    } finally {
+      setBusyFor(trip.id, null);
+    }
+  };
+
+  const turnOnGps = () => {
+    setFollow(true);
+    preview.start(showLocationHelp);
+  };
+
+  // A blocked permission while recording or navigating gets the same help.
+  const liveError = recorder.error ?? nav.error;
+  useEffect(() => {
+    if (liveError) showLocationHelp(liveError);
+  }, [liveError, showLocationHelp]);
+
 
   // Offer to recover a recording that was interrupted (tab closed, phone restarted).
   useEffect(() => {
@@ -127,8 +207,10 @@ export function App() {
       setSelectedId(trip.id);
       setMode('home');
       notify(`Saved “${trip.name}”`);
+      // Snap to roads in the background; if offline, the user can do it later from the trip menu.
+      void snapTrip(trip, true);
     },
-    [guarded, recorder, refreshTrips, notify],
+    [guarded, recorder, refreshTrips, notify, snapTrip],
   );
 
   const startLiveRecording = () => {
@@ -136,7 +218,7 @@ export function App() {
     setIsDemo(false);
     setFollow(true);
     setMode('recording');
-    recorder.start(browserLocationSource);
+    recorder.start(tripLocationSource);
   };
 
   const startDemoRecording = () => {
@@ -195,7 +277,7 @@ export function App() {
     guarded(() => {
       const source = simulate
         ? createSimulatedLocationSource(jitter(resample(buildReturnRoute(trip).path, 6)))
-        : browserLocationSource;
+        : tripLocationSource;
       preview.stop();
       nav.start(trip, source);
       setReturnTrip(trip);
@@ -230,16 +312,48 @@ export function App() {
 
   const openTripMenu = (trip: Trip) => {
     setSelectedId(trip.id);
+    const mode = trip.travelMode ?? inferTravelMode(trip.points);
+    const working = Boolean(busy[trip.id]);
+    const roadAction = !trip.matched
+      ? { label: 'Snap to roads', onSelect: () => void snapTrip(trip) }
+      : trip.useRawPath
+        ? { label: 'Follow the route snapped to roads', onSelect: () => setRawPath(trip, false) }
+        : { label: 'Follow the raw GPS line instead', onSelect: () => setRawPath(trip, true) };
+    const credits = trip.matched
+      ? ` Roads matched by ${MATCH_PROVIDER.name}. Map data © OpenStreetMap contributors; spot a mistake? openstreetmap.org/fixthemap`
+      : '';
     setDialog({
       title: trip.name,
-      message: `${formatDistance(trip.distanceM)} · ${trip.stops.length} stops · recorded ${new Date(trip.startedAt).toLocaleString()}`,
+      message: `${formatDistance(trip.distanceM)} · ${trip.stops.length} stops · ${TRAVEL_MODE_LABEL[mode]} · recorded ${new Date(trip.startedAt).toLocaleString()}.${credits}`,
+      layout: 'list',
       actions: [
-        { label: 'Delete', tone: 'danger', onSelect: () => confirmDelete(trip) },
-        { label: 'Export GPX', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
-        { label: 'Rename', tone: 'primary', onSelect: () => askRename(trip) },
+        ...(working ? [] : [roadAction, { label: `Travel mode: ${TRAVEL_MODE_LABEL[mode]}`, onSelect: () => askTravelMode(trip) }]),
+        ...(working ? [] : [{ label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', onSelect: () => void saveMapOffline(trip) }]),
+        { label: 'Rename', onSelect: () => askRename(trip) },
+        { label: 'Export GPX file', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
+        { label: 'Delete trip', tone: 'danger', onSelect: () => confirmDelete(trip) },
+        { label: 'Close', tone: 'primary' },
       ],
     });
   };
+
+  const setRawPath = (trip: Trip, useRawPath: boolean) =>
+    guarded(() => {
+      repo.save({ ...trip, useRawPath });
+      refreshTrips();
+      notify(useRawPath ? 'Following the raw GPS line' : 'Following the route snapped to roads');
+    });
+
+  const askTravelMode = (trip: Trip) =>
+    setDialog({
+      title: 'How did you travel?',
+      message: 'This picks which roads and paths the trip is matched to. Changing it snaps the trip again.',
+      actions: (['walk', 'ride', 'drive'] as const).map((m) => ({
+        label: TRAVEL_MODE_LABEL[m],
+        tone: m === (trip.travelMode ?? inferTravelMode(trip.points)) ? ('primary' as const) : ('plain' as const),
+        onSelect: () => void snapTrip(trip, false, m),
+      })),
+    });
 
   const askRename = (trip: Trip) =>
     setDialog({
@@ -264,7 +378,14 @@ export function App() {
         {
           label: 'Delete',
           tone: 'danger',
-          onSelect: () => guarded(() => { repo.remove(trip.id); refreshTrips(); setSelectedId(null); }),
+          onSelect: () =>
+            guarded(() => {
+              repo.remove(trip.id);
+              forgetOfflineRecord(trip.id);
+              setOfflineIds(new Set(Object.keys(offlineRecords())));
+              refreshTrips();
+              setSelectedId(null);
+            }),
         },
       ],
     });
@@ -275,6 +396,14 @@ export function App() {
       message: 'Trips are stored on this phone only. Save a backup file to keep them safe or move them to another phone.',
       actions: [
         { label: 'Close' },
+        {
+          label: 'Clear offline maps',
+          onSelect: () =>
+            void clearOfflineMaps().then(() => {
+              setOfflineIds(new Set());
+              notify('Offline maps cleared');
+            }),
+        },
         { label: 'Restore', onSelect: () => fileInputRef.current?.click() },
         {
           label: 'Save backup',
@@ -310,7 +439,7 @@ export function App() {
       const walked: LatLng[] = p ? [...nav.route.path.slice(0, p.segmentIndex + 1), p.snapped] : [];
       return { route: nav.route.path, walked, pins: pinsFor(returnTrip.stops), fitKey: `return-${returnTrip.id}` };
     }
-    if (selectedTrip) return { track: selectedTrip.points, pins: pinsFor(selectedTrip.stops), fitKey: `trip-${selectedTrip.id}` };
+    if (selectedTrip) return { track: tripPath(selectedTrip), pins: pinsFor(selectedTrip.stops), fitKey: `trip-${selectedTrip.id}` };
     return { fitKey: undefined };
   }, [mode, recorder.recording, nav.route, nav.progress, returnTrip, selectedTrip]);
 
@@ -358,6 +487,8 @@ export function App() {
         {mode === 'home' && (
           <HomeScreen
             trips={trips}
+            busy={busy}
+            offlineIds={offlineIds}
             selectedId={selectedId}
             onSelect={(t) => setSelectedId(t.id)}
             onRecord={startLiveRecording}
@@ -372,6 +503,7 @@ export function App() {
             recording={recorder.recording}
             error={recorder.error}
             isDemo={isDemo}
+            backgroundCapable={isNativeApp()}
             onMarkStop={askStopName}
             onFinish={askFinish}
           />

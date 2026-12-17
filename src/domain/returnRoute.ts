@@ -1,6 +1,6 @@
 import { angleDelta, bearingDeg } from './geo.ts';
 import { cumulativeDistances, nearestPointIndex, resample } from './route.ts';
-import type { LatLng, Trip } from './types.ts';
+import { tripPath, type LatLng, type Trip } from './types.ts';
 
 /** Spacing (m) of the evenly resampled return path. */
 export const RETURN_STEP_M = 8;
@@ -44,11 +44,11 @@ export interface ReturnRoute {
 }
 
 /**
- * Builds the way back: the recorded track reversed, evenly resampled, with the
+ * Builds the way back: the trip's path (snapped to roads when available) reversed, evenly resampled, with the
  * stops placed along it and the turns pre-computed for spoken guidance.
  */
 export function buildReturnRoute(trip: Trip): ReturnRoute {
-  const reversed = trip.points.map(({ lat, lng }) => ({ lat, lng })).reverse();
+  const reversed = tripPath(trip).map(({ lat, lng }) => ({ lat, lng })).reverse();
   const path = resample(reversed, RETURN_STEP_M);
   if (path.length < 2) throw new Error('Trip is too short to navigate');
   const cumulative = cumulativeDistances(path);

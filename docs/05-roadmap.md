@@ -2,16 +2,18 @@
 
 Ordered by value to users.
 
-## Next (v0.2): native app for background tracking
+## Done in v0.3
 
-**Why:** browsers stop GPS for web pages when the screen locks. This is the main limitation of v0.1.
+- ~~Native app for background tracking~~: Android app via Capacitor ([ADR 0009](decisions/0009-native-android-app-with-capacitor.md)).
+- ~~Offline maps~~: per-trip download ([ADR 0007](decisions/0007-vector-maps-with-offline-download.md)).
+- ~~Snap to roads~~ ([ADR 0008](decisions/0008-snap-to-roads-with-osrm.md)).
 
-**How:** wrap the existing web app with **Capacitor** (Android and iOS projects generated from this codebase) and add a third `LocationSource` backed by a background-geolocation plugin. The domain logic, screens and storage interface stay as they are. That is the purpose of the `LocationSource` interface (see [ADR 0002](decisions/0002-pure-domain-and-ports.md)). Android can be tested by installing a debug APK; iOS needs a Mac and an Apple developer account.
+## Next
 
-## Then
+- **Release signing** and a Google Play listing (private key in GitHub Secrets).
+- **iPhone app** (needs a Mac and an Apple developer account; the code is ready for `npx cap add ios`).
 
 - **IndexedDB storage** behind the same `TripRepository`, for very long trips and larger histories ([ADR 0003](decisions/0003-local-storage-behind-a-repository.md)).
-- **Offline maps:** download map tiles for a trip's area when it is saved, so the way back shows the map with no signal (today only tiles already viewed are cached).
 - **Smarter off-route help:** when far from the path, offer road directions back to the nearest point of it (a routing service such as OSRM or GraphHopper).
 - **Driving awareness:** flag stretches where the reverse direction may be one-way, using OpenStreetMap road tags.
 - **Trip editing:** trim the start and end, rename or move stops, delete GPS spikes.

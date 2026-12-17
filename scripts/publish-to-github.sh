@@ -14,7 +14,7 @@ gh auth setup-git >/dev/null 2>&1 || true
 
 if command -v npm >/dev/null; then npm install --no-audit --no-fund || echo "npm install failed; GitHub will install dependencies."; fi
 
-mkdir -p .github/workflows && cp ci/deploy.yml .github/workflows/deploy.yml
+mkdir -p .github/workflows && cp ci/*.yml .github/workflows/
 
 if [ ! -d .git ]; then
   git init -b main >/dev/null

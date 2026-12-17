@@ -64,9 +64,9 @@ if (Get-Command npm -ErrorAction SilentlyContinue) {
   Write-Host 'Node.js not found; skipping npm install. GitHub will install dependencies itself.' -ForegroundColor Yellow
 }
 
-Step 'Installing the GitHub Actions workflow'
+Step 'Installing the GitHub Actions workflows'
 New-Item -ItemType Directory -Force -Path .github\workflows | Out-Null
-Copy-Item ci\deploy.yml .github\workflows\deploy.yml -Force
+Copy-Item ci\*.yml .github\workflows\ -Force
 Remove-Item .github\workflows\probe.txt -ErrorAction SilentlyContinue  # stray test file from setup
 
 if (-not (Test-Path .git)) {

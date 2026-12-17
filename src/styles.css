@@ -320,14 +320,26 @@ button { font: inherit; color: inherit; }
   animation: ping 2s ease-out infinite;
 }
 
-.leaflet-tile-pane { filter: saturate(0.75) contrast(0.95) brightness(1.03); }
-@media (prefers-color-scheme: dark) {
-  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.9) saturate(0.55); }
+/* MapLibre's attribution: compact "i" button tucked under the top bar, clear of the bottom sheet. */
+.maplibregl-ctrl-bottom-right { top: calc(var(--safe-top) + 60px); bottom: auto; }
+.maplibregl-ctrl-attrib { font: 11px var(--font); }
+.maplibregl-ctrl-attrib.maplibregl-compact { background: var(--surface) !important; color: var(--text); }
+.maplibregl-ctrl-attrib a { color: inherit; }
+
+/* Trip status tags (snapped, offline, busy). */
+.tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: var(--pill);
+  background: var(--surface-solid); color: var(--muted);
 }
-.leaflet-control-attribution {
-  font: 10px var(--font) !important; background: transparent !important; color: var(--muted) !important;
+.tag--good { color: var(--good); }
+.tag--busy { color: var(--route); }
+.tag--busy::before {
+  content: ''; width: 9px; height: 9px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite;
 }
-.leaflet-control-attribution a { color: inherit !important; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- dialog & toast ---------- */
 
@@ -350,6 +362,8 @@ button { font: inherit; color: inherit; }
 .dialog p { color: var(--muted); font-size: 15px; }
 .dialog__actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .dialog__actions .btn { flex: 1 1 120px; }
+.dialog__actions--list { flex-direction: column; gap: 8px; }
+.dialog__actions--list .btn { flex: none; width: 100%; justify-content: flex-start; min-height: 50px; }
 
 .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .field input {

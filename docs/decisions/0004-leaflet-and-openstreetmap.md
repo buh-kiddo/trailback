@@ -1,6 +1,6 @@
 # 0004. Leaflet with OpenStreetMap tiles
 
-- **Status:** Accepted (v0.2 amendment superseded in v0.2.1)
+- **Status:** Superseded by [0007](0007-vector-maps-with-offline-download.md) in v0.3
 - **Date:** 2026-12-16
 
 ## Context

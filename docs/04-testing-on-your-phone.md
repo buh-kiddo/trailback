@@ -46,6 +46,19 @@ GitHub runs the type check, the tests and the build. If they pass, the new versi
    git push -u origin main
    ```
 
+## The Android app (records with the screen locked)
+
+Every push to `main` also builds the Android app. When the **Android app** run on the Actions page is green (about 6–8 minutes):
+
+1. On your Android phone, open `https://github.com/<you>/trailback/releases` and tap **Trailback for Android (latest)** → `trailback.apk`.
+2. Open the downloaded file. Android asks to allow installing from your browser or Files app: allow it, then **Install**.
+3. Open Trailback and tap **Start recording**. Allow **Location** ("while using the app", **Precise** on) and **Notifications**.
+4. Lock the phone and walk. A "Trailback is recording your route" notification stays while it records.
+
+Newer builds install over the old one and keep your trips. If Android says the app "conflicts with an existing package", uninstall the old one first (that happens only with builds made before v0.3).
+
+Battery savers can still stop background apps on some phones (Tecno, Infinix, Xiaomi, Samsung, …). If recording stops while locked, open **Settings → Apps → Trailback → Battery** and choose **Unrestricted** / **No restrictions**.
+
 ## Option B — your computer on the same Wi-Fi (developers)
 
 `npm run dev` prints a Network address such as `http://192.168.1.20:5173`. The app opens on a phone at that address, but **GPS will be blocked** because it is not https. Demo mode works, so this is useful for checking layout and flows quickly. For real GPS on a development build, use a tunnel that provides https (for example `cloudflared tunnel --url http://localhost:5173`).
@@ -76,6 +89,9 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 12 | Arrival at A is announced. | |
 | 13 | Export GPX opens in Google Earth or another GPS app. | |
 | 14 | *Backup → Save backup*, then restore on another phone. | |
+| 15 | After saving a trip with internet, the card shows **On roads**, and the line follows the streets. | |
+| 16 | Trip menu → **Save map for offline use**; the card shows **Offline map**. Turn on aeroplane mode: the map along the route still shows. | |
+| 17 | Android app: start recording, lock the phone for 10 minutes while walking; the track has no gap. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

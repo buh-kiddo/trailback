@@ -13,7 +13,7 @@ flowchart TD
 Dependencies point one way only: the UI knows about hooks, hooks know about the domain and services, and the **domain depends on nothing**: no React, no browser APIs. That gives three benefits:
 
 1. **Testable.** All of the routing logic is unit-tested in plain Node, with no browser.
-2. **Replaceable edges.** GPS comes through a `LocationSource` interface. Today there are two implementations: the browser's Geolocation API and a simulator for demo mode. A native background-location plugin can be added as a third without changing the logic. Storage works the same way through `TripRepository`.
+2. **Replaceable edges.** GPS comes through a `LocationSource` interface with three implementations: the browser's Geolocation API, Android background GPS (Capacitor plugin) and a simulator for demo mode. `services/location/index.ts` picks the right one. Storage works the same way through `TripRepository`.
 3. **Portable.** The domain folder can be reused unchanged in a React Native or Capacitor app.
 
 ## Data model
@@ -69,14 +69,34 @@ Run on every GPS fix (`src/domain/guidance.ts`):
 
 Voice prompts (`src/domain/announcer.ts`) are decided by a pure function that remembers what it has said, so each prompt is spoken once: an early warning about 120 m before a turn, "now" at 25 m, "Passing C" at each stop, an off-route warning (repeatable after rejoining), and arrival.
 
+## Snap to roads (v0.3)
+
+After saving, the track is thinned to one point per ≥ 12 m, split into requests of ≤ 90 points that share their boundary point, and sent one by one (≥ 1.1 s apart) to OSRM's `match` service for the travel mode's network. Answers are stitched together; sections that fail keep the raw line. The result is stored as `trip.matched` beside the untouched raw points, and `tripPath(trip)` decides which line the map and the way back use. See [ADR 0008](decisions/0008-snap-to-roads-with-osrm.md).
+
+## Maps and offline (v0.3)
+
+```mermaid
+flowchart LR
+  ML[MapLibre] -- "tbmap://…" --> P[mapProtocol]
+  P -- "tiles, fonts, icons" --> C{in cache?}
+  C -- yes --> R[serve from device]
+  C -- no --> N[fetch OpenFreeMap] --> V[(viewed cache)]
+  P -- "style, tile index" --> NF[network first] -->|offline| R
+  S[Save map for offline use] --> O[(offline cache)]
+```
+
+`MapEngine` (`components/mapEngine.ts`) owns the MapLibre map and Trailback's layers; `MapView.tsx` is a thin React wrapper. See [ADR 0007](decisions/0007-vector-maps-with-offline-download.md).
+
 ## Platform features used
 
 | Feature | Used for | If unavailable |
 |---|---|---|
-| Geolocation (`watchPosition`, high accuracy) | GPS | Clear error message; demo still works |
+| Geolocation (`watchPosition`, high accuracy) | GPS in the browser | Clear error message; demo still works |
+| Background geolocation (Android app) | GPS with the screen locked | Falls back to the help dialog with *Open settings* |
+| Cache API | Map data on the device (viewed and offline) | Map works online only |
 | Screen Wake Lock | Keep screen on so GPS continues | Note on screen asks the user to keep it on |
 | Speech synthesis | Voice prompts | Silent; on-screen guidance continues |
-| Service worker | Open offline; cache viewed map tiles | Works online only |
+| Service worker (web only) | Open the app offline | Works online only |
 | localStorage | Trips and draft | In-memory fallback for the session (e.g. private browsing) |
 
 ## Tuning values

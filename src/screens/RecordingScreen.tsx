@@ -22,11 +22,13 @@ interface RecordingScreenProps {
   recording: Recording;
   error: LocationError | null;
   isDemo: boolean;
+  /** True in the Android app, where recording continues with the screen locked. */
+  backgroundCapable: boolean;
   onMarkStop: () => void;
   onFinish: () => void;
 }
 
-export function RecordingScreen({ recording, error, isDemo, onMarkStop, onFinish }: RecordingScreenProps) {
+export function RecordingScreen({ recording, error, isDemo, backgroundCapable, onMarkStop, onFinish }: RecordingScreenProps) {
   const now = useNow();
   const { stops } = recording;
 
@@ -72,7 +74,9 @@ export function RecordingScreen({ recording, error, isDemo, onMarkStop, onFinish
       <p className="note">
         {isDemo
           ? 'Demo: replaying a walk through Nairobi CBD. Stops B, C and D are marked for you.'
-          : 'Keep the screen on. Phones pause location for web apps when locked.'}
+          : backgroundCapable
+            ? 'Recording continues with the screen locked. You’ll see a Trailback notification while it runs.'
+            : 'Keep the screen on. Phones pause location for web apps when locked.'}
       </p>
     </section>
   );

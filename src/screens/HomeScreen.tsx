@@ -1,10 +1,14 @@
 import { Icon } from '../components/Icon.tsx';
 import { RouteThumbnail } from '../components/RouteThumbnail.tsx';
 import { formatDistance } from '../domain/format.ts';
-import type { Trip } from '../domain/types.ts';
+import { tripPath, type Trip } from '../domain/types.ts';
 
 interface HomeScreenProps {
   trips: readonly Trip[];
+  /** Work in progress per trip id, e.g. "Saving map… 40%". */
+  busy: Readonly<Record<string, string>>;
+  /** Trip ids whose map is saved for offline use. */
+  offlineIds: ReadonlySet<string>;
   selectedId: string | null;
   onSelect: (trip: Trip) => void;
   onRecord: () => void;
@@ -16,7 +20,7 @@ interface HomeScreenProps {
 
 const MAX_STOP_BADGES = 6;
 
-export function HomeScreen({ trips, selectedId, onSelect, onRecord, onDemo, onTakeBack, onMore, onBackup }: HomeScreenProps) {
+export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRecord, onDemo, onTakeBack, onMore, onBackup }: HomeScreenProps) {
   return (
     <section className="sheet glass" aria-label="Trips">
       <div>
@@ -55,13 +59,14 @@ export function HomeScreen({ trips, selectedId, onSelect, onRecord, onDemo, onTa
             <li key={trip.id} className={`trip${trip.id === selectedId ? ' trip--selected' : ''}`}>
               <div className="trip__top">
                 <button className="trip__main" onClick={() => onSelect(trip)} aria-pressed={trip.id === selectedId}>
-                  <RouteThumbnail points={trip.points} />
+                  <RouteThumbnail points={tripPath(trip)} />
                   <span className="trip__text">
                     <strong>{trip.name}</strong>
                     <span className="trip__meta">
                       {formatDistance(trip.distanceM)} · {trip.stops.length} stops ·{' '}
                       {new Date(trip.startedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
                     </span>
+                    <TripTags trip={trip} busy={busy[trip.id]} offline={offlineIds.has(trip.id)} />
                   </span>
                 </button>
                 <button className="icon-btn" onClick={() => onMore(trip)} aria-label={`More options for ${trip.name}`}>
@@ -86,5 +91,25 @@ export function HomeScreen({ trips, selectedId, onSelect, onRecord, onDemo, onTa
         </ul>
       )}
     </section>
+  );
+}
+
+function TripTags({ trip, busy, offline }: { trip: Trip; busy?: string; offline: boolean }) {
+  const snapped = Boolean(trip.matched && !trip.useRawPath);
+  if (!busy && !snapped && !offline) return null;
+  return (
+    <span className="tags">
+      {busy && <span className="tag tag--busy">{busy}</span>}
+      {snapped && (
+        <span className="tag tag--good">
+          <Icon name="check" size={12} /> On roads
+        </span>
+      )}
+      {offline && (
+        <span className="tag tag--good">
+          <Icon name="download" size={12} /> Offline map
+        </span>
+      )}
+    </span>
   );
 }

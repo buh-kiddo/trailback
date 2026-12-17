@@ -30,6 +30,20 @@ export interface Stop extends LatLng {
   pointIndex: number;
 }
 
+/** How the trip was travelled. Picks the road network used to snap the track. */
+export type TravelMode = 'walk' | 'ride' | 'drive';
+
+/** The recorded track matched onto real roads and paths ("snapped"). */
+export interface MatchedRoute {
+  path: LatLng[];
+  mode: TravelMode;
+  /** Service that did the matching, for attribution. */
+  provider: string;
+  matchedAt: number;
+  /** Share of the track (0–1) that could be matched; the rest keeps the raw GPS line. */
+  coverage: number;
+}
+
 /** A finished, saved recording. */
 export interface Trip {
   schemaVersion: 1;
@@ -40,4 +54,15 @@ export interface Trip {
   distanceM: number;
   points: TrackPoint[];
   stops: Stop[];
+  /** Added in v0.3. Optional so trips saved by earlier versions still load. */
+  travelMode?: TravelMode;
+  matched?: MatchedRoute;
+  /** The user chose to follow the raw GPS line even though a snapped one exists. */
+  useRawPath?: boolean;
+}
+
+/** The line the app draws and guides along: the snapped route when there is one, else the raw GPS track. */
+export function tripPath(trip: Trip): LatLng[] {
+  if (trip.matched && !trip.useRawPath && trip.matched.path.length > 1) return trip.matched.path;
+  return trip.points;
 }

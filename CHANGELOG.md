@@ -2,6 +2,19 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-16
+
+### Added
+- **Snap to roads.** Saved trips are matched to real streets and footpaths (OSRM map matching, FOSSGIS server) so the way back follows the roads instead of GPS drift. The travel mode (walking, cycling, driving) is detected from speed and can be changed. Unmatched sections keep the GPS line, and you can switch back to the raw line at any time.
+- **Offline maps.** "Save map for offline use" downloads the map along a trip (400 m either side, zoom 10–14, within OpenFreeMap's 3,000-tile / 50 MB limit). Areas you have already viewed are also cached.
+- **Android app.** Built with Capacitor; records with the screen locked using a background-location foreground service and notification. GitHub builds the APK on every push and publishes it as the "Trailback for Android (latest)" release.
+- Trip cards show *On roads*, *Offline map* and progress tags; the trip menu is now a list.
+- Tests for map matching, tile maths, the map cache and the matching client (52 tests).
+
+### Changed
+- Map engine: MapLibre GL JS with OpenFreeMap vector maps (Positron by day, Dark at night) replaces Leaflet and raster tiles.
+- The service worker no longer handles map tiles and never deletes the app's map caches.
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed

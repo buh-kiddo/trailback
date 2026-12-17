@@ -1,16 +1,9 @@
 import { useEffect, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLng } from '../domain/types.ts';
+import { MapEngine, type EnginePin } from './mapEngine.ts';
 
-export interface MapPin {
-  key: string;
-  label: string;
-  title: string;
-  /** The trip's start (A) is drawn in green: it is where the way back ends. */
-  variant?: 'stop' | 'destination';
-  position: LatLng;
-}
+export type MapPin = EnginePin;
 
 export interface MapViewProps {
   /** Recorded or previewed track. */
@@ -27,145 +20,44 @@ export interface MapViewProps {
   onUserPan?: () => void;
   /** Whenever this value changes the map zooms to fit the track or route. */
   fitKey?: string;
-  /** Extra space (px) to keep clear at the bottom when fitting, for the bottom sheet. */
+  /** Space (px) to keep clear at the bottom when fitting, for the bottom sheet. */
   bottomInset?: number;
 }
 
-/**
- * OpenStreetMap's standard tiles: free and keyless. They are restyled in CSS
- * (`.leaflet-tile-pane` in styles.css) for a softer look, and inverted at night
- * for a dark map. See ADR 0004.
- */
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
-const NAIROBI: L.LatLngTuple = [-1.2864, 36.8172];
-const toTuple = (p: LatLng): L.LatLngTuple => [p.lat, p.lng];
 const cssVar = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
-interface Layers {
-  trackCasing: L.Polyline;
-  track: L.Polyline;
-  routeCasing: L.Polyline;
-  route: L.Polyline;
-  walked: L.Polyline;
-  pins: L.LayerGroup;
-  me: L.Marker;
-  accuracy: L.Circle;
-}
-
-/**
- * Leaflet wrapped as a React component. Leaflet is imperative, so the map and
- * its layers are created once and updated from props in small effects, rather
- * than re-created on every render.
- */
+/** React wrapper around MapEngine: creates it once, then passes prop changes through. */
 export function MapView({ track, route, walked, pins, me, follow, onUserPan, fitKey, bottomInset = 0 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const layersRef = useRef<Layers | null>(null);
+  const engineRef = useRef<MapEngine | null>(null);
   const panHandler = useRef(onUserPan);
   panHandler.current = onUserPan;
 
-  // Create the map once.
   useEffect(() => {
     if (!containerRef.current) return;
-    const map = L.map(containerRef.current, { zoomControl: false, attributionControl: true }).setView(NAIROBI, 15);
-
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
-
-    const red = cssVar('--record', '#f0443a');
-    const blue = cssVar('--route', '#2f6bff');
-    const casing = { color: '#ffffff', opacity: 0.95, lineCap: 'round' as const, lineJoin: 'round' as const };
-    const line = { lineCap: 'round' as const, lineJoin: 'round' as const };
-
-    const meIcon = L.divIcon({
-      className: '',
-      html: '<div class="me-marker"><span class="me-marker__pulse"></span><span class="me-marker__dot"></span></div>',
-      iconSize: [44, 44],
-      iconAnchor: [22, 22],
-    });
-
-    layersRef.current = {
-      routeCasing: L.polyline([], { ...casing, weight: 12 }).addTo(map),
-      route: L.polyline([], { ...line, color: blue, weight: 7 }).addTo(map),
-      walked: L.polyline([], { ...line, color: '#9aa4b5', weight: 7, opacity: 0.95 }).addTo(map),
-      trackCasing: L.polyline([], { ...casing, weight: 11 }).addTo(map),
-      track: L.polyline([], { ...line, color: red, weight: 6 }).addTo(map),
-      pins: L.layerGroup().addTo(map),
-      accuracy: L.circle(NAIROBI, { radius: 0, color: blue, weight: 0, fillOpacity: 0.12 }),
-      me: L.marker(NAIROBI, { icon: meIcon, keyboard: false, interactive: false, zIndexOffset: 1000 }),
-    };
-    map.on('dragstart', () => panHandler.current?.());
-    mapRef.current = map;
+    const engine = new MapEngine(
+      containerRef.current,
+      { record: cssVar('--record', '#f0443a'), route: cssVar('--route', '#2f6bff'), walked: '#9aa4b5' },
+      () => panHandler.current?.(),
+    );
+    engineRef.current = engine;
     return () => {
-      map.remove();
-      mapRef.current = null;
-      layersRef.current = null;
+      engine.destroy();
+      engineRef.current = null;
     };
   }, []);
 
-  useEffect(() => {
-    const layers = layersRef.current;
-    if (!layers) return;
-    const latlngs = (track ?? []).map(toTuple);
-    layers.track.setLatLngs(latlngs);
-    layers.trackCasing.setLatLngs(latlngs);
-  }, [track]);
+  useEffect(() => engineRef.current?.setTrack(track ?? []), [track]);
+  useEffect(() => engineRef.current?.setRoute(route ?? []), [route]);
+  useEffect(() => engineRef.current?.setWalked(walked ?? []), [walked]);
+  useEffect(() => engineRef.current?.setPins(pins ?? []), [pins]);
+  useEffect(() => engineRef.current?.setMe(me ?? null, follow), [me, follow]);
 
   useEffect(() => {
-    const layers = layersRef.current;
-    if (!layers) return;
-    const latlngs = (route ?? []).map(toTuple);
-    layers.route.setLatLngs(latlngs);
-    layers.routeCasing.setLatLngs(latlngs);
-  }, [route]);
-
-  useEffect(() => {
-    layersRef.current?.walked.setLatLngs((walked ?? []).map(toTuple));
-  }, [walked]);
-
-  useEffect(() => {
-    const group = layersRef.current?.pins;
-    if (!group) return;
-    group.clearLayers();
-    for (const pin of pins ?? []) {
-      const el = document.createElement('div');
-      el.className = `map-pin${pin.variant === 'destination' ? ' map-pin--destination' : ''}`;
-      el.textContent = pin.label; // textContent: user-entered names are never parsed as HTML
-      L.marker(toTuple(pin.position), {
-        icon: L.divIcon({ html: el, className: '', iconSize: [32, 32], iconAnchor: [16, 16] }),
-        title: pin.title,
-        keyboard: false,
-      }).addTo(group);
-    }
-  }, [pins]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const layers = layersRef.current;
-    if (!map || !layers) return;
-    if (!me) {
-      layers.me.remove();
-      layers.accuracy.remove();
-      return;
-    }
-    const at = toTuple(me.position);
-    layers.accuracy.setLatLng(at).setRadius(me.accuracy).addTo(map);
-    layers.me.setLatLng(at).addTo(map);
-    if (follow) map.panTo(at, { animate: true });
-  }, [me, follow]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !fitKey) return;
+    if (!fitKey) return;
     const points = route?.length ? route : track;
-    if (points && points.length > 1) {
-      map.fitBounds(L.latLngBounds(points.map(toTuple)), {
-        paddingTopLeft: [40, 150], // clear of the top bar / navigation banner
-        paddingBottomRight: [40, bottomInset + 40],
-      });
-    }
+    if (points) engineRef.current?.fitTo(points, { top: 150, bottom: bottomInset + 40, left: 40, right: 40 });
     // Only refit when the key changes, not on every new point.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);

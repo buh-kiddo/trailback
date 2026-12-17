@@ -1,3 +1,4 @@
+import { isNativeApp } from '../platform.ts';
 import type { LocationError } from './LocationSource.ts';
 
 /** Step-by-step help for turning location on, worded for the phone in use. */
@@ -13,6 +14,13 @@ export function locationHelp(error: LocationError): { title: string; message: st
       title: 'Can’t find you yet',
       message:
         'Make sure Location is switched on in your phone’s quick settings, then go outdoors or near a window. The first fix can take up to a minute.',
+    };
+  }
+  if (isNativeApp()) {
+    return {
+      title: 'Location is off for Trailback',
+      message:
+        'Tap Open settings, then Permissions → Location → “Allow only while using the app” (and Precise location on). Also allow notifications, so Android can keep recording while the screen is locked.',
     };
   }
   const iPhone = /iPhone|iPad|iPod/i.test(navigator.userAgent);
