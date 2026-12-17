@@ -15,6 +15,8 @@ import { NavBanner, ReturnScreen } from './screens/ReturnScreen.tsx';
 import { useRecording } from './hooks/useRecording.ts';
 import { useReturnNavigation } from './hooks/useReturnNavigation.ts';
 import { useLocationPreview } from './hooks/useLocationPreview.ts';
+import { useHeading } from './hooks/useHeading.ts';
+import { requestCompassPermission } from './services/compass.ts';
 import { buildReturnRoute } from './domain/returnRoute.ts';
 import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
@@ -36,7 +38,7 @@ import {
 import { createSimulatedLocationSource } from './services/location/simulatedLocationSource.ts';
 import { locationHelp } from './services/location/locationHelp.ts';
 import type { LocationError } from './services/location/LocationSource.ts';
-import { createTripRepository, type KeyValueStore } from './services/storage/tripRepository.ts';
+import type { TripRepository } from './services/storage/tripRepository.ts';
 import { downloadText, safeFileName } from './services/device.ts';
 
 type Mode = 'home' | 'recording' | 'returning';
@@ -44,13 +46,15 @@ type Mode = 'home' | 'recording' | 'returning';
 /** How much of the bottom panel stays visible when pulled down: enough for the key line of each screen. */
 const PANEL_PEEK: Record<Mode, number> = { home: 200, recording: 120, returning: 100 };
 
-export function App() {
-  const repo = useMemo(() => createTripRepository(browserStorage()), []);
+/** `repo` is opened before the first render (see main.tsx), so trips are ready at once. */
+export function App({ repo }: { repo: TripRepository }) {
   const [trips, setTrips] = useState<Trip[]>(() => repo.list());
   const [selectedId, setSelectedId] = useState<string | null>(() => repo.list()[0]?.id ?? null);
   const [mode, setMode] = useState<Mode>('home');
   const [isDemo, setIsDemo] = useState(false);
   const [follow, setFollow] = useState(true);
+  /** Compass mode: the map turns so the way you face or go points up. */
+  const [compassMode, setCompassMode] = useState(() => readFlag(COMPASS_KEY));
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [returnTrip, setReturnTrip] = useState<Trip | null>(null);
@@ -78,6 +82,8 @@ export function App() {
   }, [toast]);
 
   const refreshTrips = useCallback(() => setTrips(repo.list()), [repo]);
+  // Saves to IndexedDB finish in the background; tell the user if one fails.
+  useEffect(() => repo.onError(notify), [repo, notify]);
 
   /** Runs a storage operation and shows a message instead of crashing if it fails. */
   const guarded = useCallback(
@@ -489,20 +495,47 @@ export function App() {
   const activeFix =
     mode === 'recording' ? recorder.lastFix : mode === 'returning' ? nav.lastFix : preview.active ? preview.fix : null;
   const activeError = mode === 'recording' ? recorder.error : mode === 'returning' ? nav.error : preview.error;
+  const heading = useHeading(activeFix, compassMode && mode !== 'home');
   const me = useMemo(
-    () => (activeFix ? { position: { lat: activeFix.lat, lng: activeFix.lng }, accuracy: activeFix.accuracy } : null),
-    [activeFix],
+    () =>
+      activeFix ? { position: { lat: activeFix.lat, lng: activeFix.lng }, accuracy: activeFix.accuracy, heading } : null,
+    [activeFix, heading],
   );
+  // In compass mode, keep the last known direction while it is briefly unknown, rather than snapping back to north.
+  const lastBearing = useRef(0);
+  const compassActive = compassMode && mode !== 'home';
+  if (compassActive && heading !== undefined) lastBearing.current = heading;
+  const mapBearing = compassActive ? lastBearing.current : 0;
+  const rejoin = useMemo(
+    () =>
+      mode === 'returning' && nav.progress?.rejoin && nav.lastFix
+        ? { from: { lat: nav.lastFix.lat, lng: nav.lastFix.lng }, to: nav.progress.rejoin.point }
+        : null,
+    [mode, nav.progress, nav.lastFix],
+  );
+
+  const toggleCompass = async () => {
+    if (compassMode) {
+      setCompassMode(false);
+      writeFlag(COMPASS_KEY, false);
+      return;
+    }
+    // iPhone asks for permission here; without it the map still turns with the direction of travel.
+    await requestCompassPermission();
+    setCompassMode(true);
+    setFollow(true);
+    writeFlag(COMPASS_KEY, true);
+  };
 
   return (
     <div className="app">
-      <MapView {...map} me={me} follow={follow} onUserPan={() => setFollow(false)} bottomInset={mode === 'home' ? 360 : 260} />
+      <MapView {...map} me={me} bearing={mapBearing} rejoin={rejoin} follow={follow} onUserPan={() => setFollow(false)} bottomInset={mode === 'home' ? 360 : 260} />
 
       <header className={`topbar${mode === 'returning' ? ' topbar--nav' : ''}`}>
         {mode === 'home' && <Brand />}
         {mode === 'recording' && recorder.recording && <RecordingPill startedAt={recorder.recording.startedAt} />}
         {mode === 'returning' && nav.route ? (
-          <NavBanner route={nav.route} progress={nav.progress} error={nav.error} />
+          <NavBanner route={nav.route} progress={nav.progress} error={nav.error} mapBearing={mapBearing} />
         ) : (
           <GpsBadge
             fix={activeFix}
@@ -520,6 +553,17 @@ export function App() {
         fabs={
           mode !== 'home' && (
             <div className="fabs">
+              <button
+                className="fab glass"
+                onClick={() => void toggleCompass()}
+                aria-pressed={compassMode}
+                aria-label={compassMode ? 'Compass mode on: map turns with you. Tap for north up' : 'Turn the map with you (compass mode)'}
+                title={compassMode ? 'Map turns with you' : 'North up'}
+              >
+                <span className="fab__north" style={{ transform: `rotate(${-mapBearing}deg)` }}>
+                  <Icon name="north" />
+                </span>
+              </button>
               <button
                 className="fab glass"
                 onClick={() => setFollow((f) => !f)}
@@ -623,19 +667,21 @@ export function App() {
   );
 }
 
-/** localStorage when available; an in-memory fallback (e.g. private browsing) otherwise. */
-function browserStorage(): KeyValueStore {
+const COMPASS_KEY = 'trailback.compass';
+
+/** Reads an on/off setting; off by default. */
+function readFlag(key: string): boolean {
   try {
-    const probe = '__trailback_probe__';
-    localStorage.setItem(probe, '1');
-    localStorage.removeItem(probe);
-    return localStorage;
+    return localStorage.getItem(key) === 'on';
   } catch {
-    const memory = new Map<string, string>();
-    return {
-      getItem: (k) => memory.get(k) ?? null,
-      setItem: (k, v) => void memory.set(k, v),
-      removeItem: (k) => void memory.delete(k),
-    };
+    return false;
+  }
+}
+
+function writeFlag(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? 'on' : 'off');
+  } catch {
+    /* the setting just won't be remembered */
   }
 }

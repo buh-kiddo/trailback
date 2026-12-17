@@ -1,4 +1,5 @@
 import type { Progress } from './guidance.ts';
+import { spokenDistance } from './format.ts';
 import type { ReturnRoute, Turn } from './returnRoute.ts';
 
 /** Distances (m) at which a turn is announced: an early warning and a "now". */
@@ -32,7 +33,7 @@ export function dueCues(route: ReturnRoute, progress: Progress, spoken: Set<stri
   }
 
   if (progress.isOffRoute) {
-    once('off-route', { kind: 'off-route', text: 'You are off the route. Follow the arrow back to the path.' });
+    once('off-route', { kind: 'off-route', text: offRouteText(progress) });
     return cues;
   }
   // Back on route: allow the off-route warning to fire again next time.
@@ -92,4 +93,16 @@ export function combinePatterns(patterns: readonly number[][]): number[] {
 
 function roundTo(value: number, step: number): number {
   return Math.round(value / step) * step;
+}
+
+const SPOKEN_SIDE = { ahead: 'ahead of you', left: 'to your left', right: 'to your right', behind: 'behind you' } as const;
+
+/** "You are off the route. The path is 40 metres to your left." */
+function offRouteText(progress: Progress): string {
+  const rejoin = progress.rejoin;
+  if (!rejoin) return 'You are off the route. Follow the arrow back to the path.';
+  const distance = spokenDistance(Math.max(10, Math.round(rejoin.distanceM / 10) * 10));
+  return rejoin.side
+    ? `You are off the route. The path is ${distance} ${SPOKEN_SIDE[rejoin.side]}.`
+    : `You are off the route. The path is ${distance} away; follow the arrow.`;
 }

@@ -3,14 +3,18 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import './styles.css';
 import { isNativeApp } from './services/platform.ts';
+import { openTripRepository } from './services/storage/openTripRepository.ts';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element in index.html');
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// Open trip storage first (IndexedDB takes a moment), so the app starts with its trips.
+void openTripRepository().then((repo) =>
+  createRoot(root).render(
+    <StrictMode>
+      <App repo={repo} />
+    </StrictMode>,
+  ),
 );
 
 // Register the service worker in production builds only, so development

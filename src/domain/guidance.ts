@@ -1,4 +1,5 @@
-import { bearingDeg, compassName, interpolate, projectOntoSegment } from './geo.ts';
+import { sideOf, type Side } from './course.ts';
+import { bearingDeg, compassName, distanceM, interpolate, projectOntoSegment } from './geo.ts';
 import type { ReturnRoute, RouteStop, Turn } from './returnRoute.ts';
 import type { Fix, LatLng } from './types.ts';
 
@@ -23,7 +24,24 @@ export const GUIDANCE = {
   turnPreviewM: 250,
   /** Point the arrow at the path this many segments ahead (≈ 24 m), to smooth out wobble. */
   lookAheadSegments: 3,
+  /**
+   * When off route, aim for a point up to this far (m) further along the path than the nearest
+   * one, if it is barely further away (see `rejoinTolerance`). Never past the next stop.
+   */
+  rejoinLookAheadM: 60,
+  /** "Barely further": within this factor of the nearest distance, plus `rejoinSlackM`. */
+  rejoinTolerance: 1.02,
+  rejoinSlackM: 3,
 } as const;
+
+/** Where to head when off route. */
+export interface Rejoin {
+  point: LatLng;
+  /** Straight-line distance (m) from the user to `point`. */
+  distanceM: number;
+  /** Where the point lies relative to the direction of travel, when that is known. */
+  side: Side | undefined;
+}
 
 export interface Progress {
   /** Index of the path segment the user is on (segment i joins path[i] and path[i+1]). */
@@ -41,6 +59,8 @@ export interface Progress {
   headingDeg: number;
   nextTurn: Turn | undefined;
   nextStop: RouteStop | undefined;
+  /** Set when off route: the point on the path to head for. */
+  rejoin: Rejoin | undefined;
 }
 
 /**
@@ -50,7 +70,14 @@ export interface Progress {
  * (the previous result) makes leaving and rejoining the route use different
  * distances, so the warning doesn't flicker at the edge.
  */
-export function locateOnRoute(route: ReturnRoute, fix: Fix, previousSegment: number, wasOffRoute = false): Progress {
+export function locateOnRoute(
+  route: ReturnRoute,
+  fix: Fix,
+  previousSegment: number,
+  wasOffRoute = false,
+  /** Direction of travel (degrees), when known; lets us say "on your left" when off route. */
+  courseDeg?: number,
+): Progress {
   const { path, cumulative } = route;
   const lastSegment = path.length - 2;
 
@@ -73,8 +100,15 @@ export function locateOnRoute(route: ReturnRoute, fix: Fix, previousSegment: num
   const corridor = Math.min(GUIDANCE.offRouteMaxM, Math.max(GUIDANCE.offRouteMinM, fix.accuracy));
   const isOffRoute = wasOffRoute ? best.distanceM > corridor * GUIDANCE.rejoinFactor : best.distanceM > corridor;
 
-  const aim = isOffRoute
-    ? snapped
+  const nextStop = route.stops.find((s) => s.at > alongM + 15);
+  let rejoin: Rejoin | undefined;
+  if (isOffRoute) {
+    const target = rejoinTarget(route, fix, best.segment, alongM, best.distanceM, snapped, nextStop?.at ?? route.totalM);
+    const bearing = bearingDeg(fix, target.point);
+    rejoin = { ...target, side: courseDeg === undefined ? undefined : sideOf(courseDeg, bearing) };
+  }
+  const aim = rejoin
+    ? rejoin.point
     : path[Math.min(best.segment + 1 + GUIDANCE.lookAheadSegments, path.length - 1)]!;
 
   return {
@@ -87,8 +121,51 @@ export function locateOnRoute(route: ReturnRoute, fix: Fix, previousSegment: num
     snapped,
     headingDeg: bearingDeg(fix, aim),
     nextTurn: route.turns.find((t) => t.at > alongM + 5),
-    nextStop: route.stops.find((s) => s.at > alongM + 15),
+    nextStop,
+    rejoin,
   };
+}
+
+/**
+ * Picks the point on the path to head for when off route: the nearest point,
+ * nudged forward along the path when a point a little further on is barely
+ * further away. Without the nudge, someone walking beside the path is told to
+ * cross to a spot level with them, and then has to walk back over ground they
+ * have covered once they are on the path. The nudge is small (≤ 60 m along,
+ * ≤ 2% + 3 m further away) so we never point people diagonally across blocks, and it
+ * never skips a stop.
+ */
+function rejoinTarget(
+  route: ReturnRoute,
+  fix: LatLng,
+  segment: number,
+  alongM: number,
+  nearestM: number,
+  nearest: LatLng,
+  limitAlongM: number,
+): Omit<Rejoin, 'side'> {
+  const { path, cumulative } = route;
+  const maxM = nearestM * GUIDANCE.rejoinTolerance + GUIDANCE.rejoinSlackM;
+  const lastAlong = Math.min(limitAlongM, alongM + GUIDANCE.rejoinLookAheadM);
+  let best = { point: nearest, distanceM: nearestM };
+  for (let i = segment + 1; i < path.length && cumulative[i]! <= lastAlong; i++) {
+    const d = distanceM(fix, path[i]!);
+    if (d <= maxM) best = { point: path[i]!, distanceM: d };
+  }
+  return best;
+}
+
+const SIDE_TEXT: Record<Side, string> = {
+  ahead: 'The path is ahead of you',
+  left: 'The path is on your left',
+  right: 'The path is on your right',
+  behind: 'Turn around: the path is behind you',
+};
+
+/** One line telling an off-route user which way the path is. */
+export function rejoinAdvice(rejoin: Rejoin, headingDeg: number): string {
+  const compass = `head ${compassName(headingDeg)}`;
+  return rejoin.side ? `${SIDE_TEXT[rejoin.side]} · ${compass}` : `${compass[0]!.toUpperCase()}${compass.slice(1)} to rejoin the path`;
 }
 
 export interface Instruction {
@@ -102,10 +179,10 @@ export function instructionFor(progress: Progress, route: ReturnRoute, formatDis
   if (progress.hasArrived) {
     return { primary: `You're back at ${destination}`, secondary: `${formatDistance(route.totalM)} retraced` };
   }
-  if (progress.isOffRoute) {
+  if (progress.isOffRoute && progress.rejoin) {
     return {
-      primary: `Off route by ${formatDistance(progress.offsetM)}`,
-      secondary: `Head ${compassName(progress.headingDeg)} to rejoin the path`,
+      primary: `${formatDistance(progress.rejoin.distanceM)} to the path`,
+      secondary: rejoinAdvice(progress.rejoin, progress.headingDeg),
     };
   }
   const turn = progress.nextTurn;

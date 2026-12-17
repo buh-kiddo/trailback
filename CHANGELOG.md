@@ -2,6 +2,16 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-17
+
+### Added
+- **Directions back to the path:** when you leave the path, the banner says how far it is and where: "The path is on your right · head west" (or ahead of you, or behind you), using the direction you are moving. The voice says the same ("The path is 40 metres to your left"), and a dashed line on the map shows the way.
+- **Compass mode:** the new compass button turns the map so the way you face or go points up. Walking or standing it uses the phone's compass; riding or driving it uses the direction of travel from GPS. The position dot shows a cone for your heading, and the needle on the button shows where north is. Tap again for north up. The choice is remembered.
+
+### Changed
+- **Trips are stored in IndexedDB** instead of localStorage ([ADR 0012](docs/decisions/0012-trips-in-indexeddb.md)). localStorage holds about 5 MB, enough for only a handful of long drives; IndexedDB has room for hundreds of trips. Existing trips (and an unfinished recording) are moved across automatically the first time v0.7 opens. The app also asks the browser to keep its storage when the phone runs low on space.
+- The off-route arrow now aims at a point slightly further along the path when it is barely further away, so you aren't sent back over ground you've covered. It never skips a stop.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

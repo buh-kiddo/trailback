@@ -1,6 +1,6 @@
 # 0003. localStorage behind a repository interface
 
-- **Status:** Accepted
+- **Status:** Superseded by [0012](0012-trips-in-indexeddb.md) (the repository interface stays; the store behind it changed)
 - **Date:** 2026-12-16
 
 ## Context

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { combinePatterns, dueCues, vibrationFor } from '../domain/announcer.ts';
 import { locateOnRoute, type Progress } from '../domain/guidance.ts';
 import { createSmoother } from '../domain/smoothing.ts';
+import { createCourseTracker } from '../domain/course.ts';
 import { buildReturnRoute, type ReturnRoute } from '../domain/returnRoute.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
@@ -62,6 +63,7 @@ export function useReturnNavigation() {
       let segment = 0;
       let wasOffRoute = false;
       const smoother = createSmoother();
+      const course = createCourseTracker();
       setRoute(next);
       setProgress(null);
       setError(null);
@@ -78,7 +80,9 @@ export function useReturnNavigation() {
           const fix = smoother.next(raw);
           if (!fix) return; // a GPS glitch
           setLastFix(fix);
-          const p = locateOnRoute(next, fix, segment, wasOffRoute);
+          // Direction of travel, so an off-route user can be told "the path is on your left".
+          const heading = course.next(fix);
+          const p = locateOnRoute(next, fix, segment, wasOffRoute, heading?.deg);
           segment = p.segmentIndex;
           wasOffRoute = p.isOffRoute;
           setProgress(p);

@@ -1,9 +1,9 @@
 import { Icon, turnIconName, type IconName } from '../components/Icon.tsx';
 import { Stat } from '../components/Stat.tsx';
 import { StopThumb } from '../components/StopsList.tsx';
-import { compassName } from '../domain/geo.ts';
 import { formatDistance, formatDuration } from '../domain/format.ts';
-import { GUIDANCE, type Progress } from '../domain/guidance.ts';
+import { compassName } from '../domain/geo.ts';
+import { GUIDANCE, rejoinAdvice, type Progress } from '../domain/guidance.ts';
 import type { ReturnRoute, RouteStop } from '../domain/returnRoute.ts';
 import type { LocationError } from '../services/location/LocationSource.ts';
 
@@ -26,14 +26,14 @@ function bannerFor(route: ReturnRoute, progress: Progress | null, error: Locatio
   if (progress.hasArrived) {
     return { tone: 'done', icon: 'check', big: "You're back", text: `at ${home}` };
   }
-  if (progress.isOffRoute) {
+  if (progress.isOffRoute && progress.rejoin) {
     return {
       tone: 'off',
       icon: 'compass',
       rotate: progress.headingDeg,
-      big: formatDistance(progress.offsetM),
-      text: 'off the route',
-      sub: `Head ${compassName(progress.headingDeg)} to rejoin the blue line`,
+      big: formatDistance(progress.rejoin.distanceM),
+      text: 'to the path · you are off route',
+      sub: rejoinAdvice(progress.rejoin, progress.headingDeg),
     };
   }
   const turn = progress.nextTurn;
@@ -55,14 +55,17 @@ interface NavBannerProps {
   route: ReturnRoute;
   progress: Progress | null;
   error: LocationError | null;
+  /** The map's rotation (degrees); the arrow is turned to match, so it agrees with the map. */
+  mapBearing?: number;
 }
 
 /** Top-of-screen instruction card shown during the way back. */
-export function NavBanner({ route, progress, error }: NavBannerProps) {
+export function NavBanner({ route, progress, error, mapBearing = 0 }: NavBannerProps) {
   const b = bannerFor(route, progress, error);
+  const rotate = b.rotate === undefined ? undefined : b.rotate - mapBearing;
   return (
     <div className={`banner banner--${b.tone}`} role="status" aria-live="polite">
-      <div className="banner__icon" style={b.rotate === undefined ? undefined : { transform: `rotate(${b.rotate}deg)` }}>
+      <div className="banner__icon" style={rotate === undefined ? undefined : { transform: `rotate(${rotate}deg)` }}>
         <Icon name={b.icon} size={34} />
       </div>
       <div>

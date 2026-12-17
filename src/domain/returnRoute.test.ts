@@ -71,11 +71,34 @@ describe('locateOnRoute', () => {
     assert.equal(p.nextTurn?.side, 'right');
   });
 
-  it('flags the user as off route and points back to the path', () => {
+  it('flags the user as off route and points back to the path, a little ahead', () => {
+    // 100 m east of the southbound leg (C → B), level with its midpoint.
     const p = locateOnRoute(route, asFix(offset(300, 100), 0), 0);
     assert.equal(p.isOffRoute, true);
-    assert.ok(Math.abs(p.headingDeg - 270) < 5, `heading ${p.headingDeg} should be west`);
-    assert.match(instructionFor(p, route, formatDistance).primary, /^Off route by/);
+    assert.ok(p.rejoin);
+    assert.ok(p.headingDeg > 240 && p.headingDeg < 271, `heading ${p.headingDeg} should be west, tilted a little south (forward)`);
+    assert.ok(p.rejoin.point.lat < offset(200, 100).lat, 'rejoin point is further along (south of level)');
+    assert.ok(p.rejoin.distanceM < 106, `only slightly further than the nearest point: ${p.rejoin.distanceM}`);
+    assert.equal(p.rejoin.side, undefined, 'no side without a direction of travel');
+    assert.equal(instructionFor(p, route, formatDistance).secondary, 'Head west to rejoin the path');
+  });
+
+  it('says which side the path is on, given the direction of travel', () => {
+    const fix = asFix(offset(300, 100), 0);
+    const goingNorth = locateOnRoute(route, fix, 0, false, 0);
+    assert.equal(goingNorth.rejoin?.side, 'left');
+    assert.match(instructionFor(goingNorth, route, formatDistance).secondary, /^The path is on your left · head west$/);
+    assert.equal(locateOnRoute(route, fix, 0, false, 90).rejoin?.side, 'behind');
+    assert.equal(locateOnRoute(route, fix, 0, false, 260).rejoin?.side, 'ahead');
+    const spoken = dueCues(route, goingNorth, new Set());
+    assert.equal(spoken[0]?.text, 'You are off the route. The path is 100 metres to your left.');
+  });
+
+  it('never moves the rejoin point past the next stop', () => {
+    // East of the corner B, where the stop "Shop" is: the point must not be beyond it.
+    const p = locateOnRoute(route, asFix(offset(260, 30), 0), 10);
+    assert.ok(p.rejoin);
+    assert.ok(p.rejoin.point.lat >= offset(200, 0).lat - 1e-6, 'stays on the C → B leg, before the stop');
   });
 
   it('does not flicker between on and off route at the corridor edge', () => {

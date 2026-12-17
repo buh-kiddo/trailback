@@ -330,6 +330,20 @@ button { font: inherit; color: inherit; }
   position: absolute; inset: 0; border-radius: 50%; background: var(--route); opacity: 0.25;
   animation: ping 2s ease-out infinite;
 }
+/* Heading cone: a soft beam from the dot towards where the user faces or goes. The marker is rotated, the cone points up. */
+.me-marker__cone {
+  position: absolute; left: 50%; bottom: 50%; width: 56px; height: 46px; margin-left: -28px;
+  clip-path: polygon(50% 100%, 0 0, 100% 0);
+  background: linear-gradient(to top, rgb(47 107 255 / 0.55), rgb(47 107 255 / 0));
+  display: none;
+}
+.me-marker--heading .me-marker__cone { display: block; }
+.me-marker--heading .me-marker__pulse { animation: none; opacity: 0.18; }
+
+/* Compass button: the needle shows where north is on the (possibly turned) map. */
+.fab__north { display: grid; place-items: center; transition: transform 0.35s ease; }
+.fab__north svg .needle-n { fill: var(--record); }
+.fab__north svg .needle-s { fill: var(--muted); }
 
 /* MapLibre's attribution: compact "i" button tucked under the top bar, clear of the bottom sheet. */
 .maplibregl-ctrl-bottom-right { top: calc(var(--safe-top) + 60px); bottom: auto; }

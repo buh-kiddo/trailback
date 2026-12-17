@@ -50,6 +50,10 @@ flowchart LR
 
 Code: `src/domain/recorder.ts`.
 
+**Storage:** trips and the draft are in IndexedDB, one record per trip ([ADR 0012](decisions/0012-trips-in-indexeddb.md)). `openTripRepository()` loads them all before the first screen is drawn; after that, reads come from memory and saves are written in the background, in order (`cachedTripRepository.ts`). Draft saves are coalesced so only the newest is written. Trips saved in localStorage by v0.6 and earlier are moved across on first start.
+
+**Compass mode:** `hooks/useHeading.ts` decides which way is "up". Above 2.5 m/s (riding, driving) it uses the direction of travel from GPS, because a phone in a pocket or a car mount doesn't face the way you go. Slower, it uses the phone's compass (`services/compass.ts`) when there is one. The map is turned to match, the position dot shows a cone for the heading, and the arrow in the instruction banner is turned by the same amount so it agrees with the map.
+
 **Stop suggestions:** every smoothed fix also goes to `stopDetector.ts`. Staying within 35 m for 3 minutes, away from existing stops, raises a suggestion; the user chooses whether to mark it. Stops can carry a note and a photo id; photos themselves are in IndexedDB (`services/storage/photoStore.ts`, [ADR 0011](decisions/0011-photos-in-indexeddb.md)).
 
 ## The way back: how guidance is computed
@@ -67,7 +71,8 @@ Run on every GPS fix (`src/domain/guidance.ts`):
 1. **Locate** the user: project the fix onto route segments, searching first from 15 segments behind to 60 ahead of the last known position. Searching locally stops the tracker jumping to another part of a route that crosses itself. If nothing local is within 50 m, search the whole route.
 2. **Progress** = distance along the route at the projected point; **remaining** = total − progress.
 3. **Off route** if the distance to the path is more than 35 m (widened up to 60 m when GPS accuracy is poor). Once off route, the user must come back within 70% of that distance to count as on route again, so the warning doesn't flicker at the edge. Fixes are smoothed first (`domain/smoothing.ts`, [ADR 0010](decisions/0010-gps-smoothing.md)).
-4. **Arrow**: on route, it points at the path about 24 m ahead, which smooths out GPS wobble. Off route, it points straight back to the nearest spot on the path.
+4. **Arrow**: on route, it points at the path about 24 m ahead, which smooths out GPS wobble. Off route, it points back to the path: to the nearest spot, nudged up to 60 m further along when that is barely further away (≤ 2% + 3 m), so someone walking beside the path isn't sent back over ground already covered. It never aims past the next stop. A dashed line on the map joins the user to that spot.
+5. **Which side:** the direction of travel comes from successive positions (`domain/course.ts`: a new direction once the user has moved 8 m or more, forgotten after 20 s standing still). Off route, it turns the compass direction into "The path is on your left / right / ahead / behind you", on screen and spoken.
 5. **Arrived** when on route with 25 m or less remaining.
 
 Voice prompts (`src/domain/announcer.ts`) are decided by a pure function that remembers what it has said, so each prompt is spoken once: an early warning about 120 m before a turn, "now" at 25 m, "Passing C" at each stop, an off-route warning (repeatable after rejoining), and arrival.
@@ -100,7 +105,8 @@ flowchart LR
 | Screen Wake Lock | Keep screen on so GPS continues | Note on screen asks the user to keep it on |
 | Speech synthesis | Voice prompts | Silent; on-screen guidance continues |
 | Service worker (web only) | Open the app offline | Works online only |
-| localStorage | Trips and draft | In-memory fallback for the session (e.g. private browsing) |
+| IndexedDB | Trips, draft and stop photos ([ADR 0012](decisions/0012-trips-in-indexeddb.md)) | Trips fall back to localStorage, then to memory for the session (e.g. private browsing) |
+| Device orientation (compass) | Compass mode while standing or walking | The map turns with the direction of travel from GPS instead |
 
 ## Tuning values
 

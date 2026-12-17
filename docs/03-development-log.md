@@ -196,3 +196,25 @@ Picked improvement #2 next because it strengthens the three v0.3 features: clean
      - Labels became A–E.
      - A note was added to stop B from the trip menu.
      - On the way back, the next-stop card showed the photo and note for "Kiosk corner".
+
+## 17 December 2026: v0.7 directions back to the path, compass mode, IndexedDB
+
+1. **Direction of travel** (`domain/course.ts`, tested): the bearing between positions at least 8 m apart (more when GPS is poor), forgotten after 20 s standing still. `sideOf` turns a target bearing into ahead / left / right / behind.
+2. **Off route** (`domain/guidance.ts`, tested): `Progress.rejoin` gives the point to head for, its distance and its side.
+   - The point is the nearest one, nudged forward when a point up to 60 m further along is barely further away.
+   - A first version chose the point that made "walk to it + path from there" shortest. That sent the arrow diagonally across city blocks, so it was replaced by the small nudge.
+   - The banner, the voice ("The path is 100 metres to your left") and a dashed line on the map use it.
+3. **Compass mode:**
+   - `services/compass.ts` reads `deviceorientationabsolute` on Android and `webkitCompassHeading` on iPhone, after permission.
+   - `hooks/useHeading.ts` uses GPS direction above 2.5 m/s and the compass when slower; it smooths the readings and ignores changes under 4°.
+   - The map engine turns the map, gives the position dot a heading cone, and the banner arrow is turned by the map's rotation so the two agree.
+   - The setting is remembered.
+4. **Storage** ([ADR 0012](decisions/0012-trips-in-indexeddb.md)): `idb.ts` (database v2, shared with photos), `cachedTripRepository.ts` (memory reads, ordered background writes, draft coalescing; tested with an in-memory backend), and `openTripRepository.ts` (load, move from localStorage, fall back). `main.tsx` opens storage before drawing the app.
+5. **Checked:**
+   - 79 unit tests pass.
+   - A browser run used the real IndexedDB and fake GPS:
+     - A trip saved v0.6-style in localStorage appeared after reload, was in IndexedDB (database version 2) and was gone from localStorage, and was still there after another reload.
+     - Walking the way back with compass mode on turned the map to 180° (heading south).
+     - Veering 85 m off to the south-east turned the banner red: "The path is on your right · head west". A dashed line appeared and the north needle turned.
+     - Walking back onto the path cleared the warning and the line.
+     - Switching compass mode off returned the map to north up.

@@ -97,6 +97,10 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 20 | While recording, stand in one place for 3 minutes: the phone buzzes and offers to mark a stop. | |
 | 21 | Mark a stop with a note and a photo from the camera. On the way back, the card for that stop shows both. | |
 | 22 | Trip menu → *Stops, notes & photos*: add a note to an older stop; it shows on the way back. | |
+| 23 | After updating from v0.6: all your old trips are still listed. | |
+| 24 | On the way back, walk 50 m away from the path: the banner turns red and says which side the path is on; a dashed line points to it; the voice says it once. | |
+| 25 | Tap the compass button (needle) while walking or recording: the map turns so the way you face is up, and the needle shows north. Tap again: north up. | |
+| 26 | Compass mode in a car or on a bike: the map follows the road direction, not the way the phone is held. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

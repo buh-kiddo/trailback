@@ -139,6 +139,12 @@ const PATHS = {
     </>
   ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
+  north: (
+    <>
+      <path className="needle-n" d="M12 2.5 15.5 12h-7z" stroke="none" fill="currentColor" />
+      <path className="needle-s" d="M12 21.5 8.5 12h7z" stroke="none" fill="currentColor" opacity="0.45" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

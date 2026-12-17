@@ -22,13 +22,19 @@ Ordered by value to users.
 - ~~Automatic stop suggestions~~.
 - ~~Photos and notes on stops~~ ([ADR 0011](decisions/0011-photos-in-indexeddb.md)).
 
+## Done in v0.7
+
+- ~~Directions back to the path~~ when off route (which side, distance, dashed line).
+- ~~Compass mode~~: the map turns with you.
+- ~~IndexedDB storage~~ for trips ([ADR 0012](decisions/0012-trips-in-indexeddb.md)).
+
 ## Next
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).
 - **iPhone app** (needs a Mac and an Apple developer account; the code is ready for `npx cap add ios`).
 
-- **IndexedDB storage** behind the same `TripRepository`, for very long trips and larger histories ([ADR 0003](decisions/0003-local-storage-behind-a-repository.md)).
-- **Smarter off-route help:** when far from the path, offer road directions back to the nearest point of it (a routing service such as OSRM or GraphHopper).
+- **Road directions back to the path** when far from it (a routing service such as OSRM), instead of a straight-line pointer.
+- **Backups with photos** (a .zip with the trip data and images), now that everything is in IndexedDB.
 - **Driving awareness:** flag stretches where the reverse direction may be one-way, using OpenStreetMap road tags.
 - **Trip editing:** trim the start and end, rename or move stops, delete GPS spikes.
 - **Share a trip** as a link or file, so someone else can follow the same path.

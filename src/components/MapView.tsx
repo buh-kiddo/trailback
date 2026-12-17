@@ -13,7 +13,11 @@ export interface MapViewProps {
   /** Part of the return route already covered. */
   walked?: readonly LatLng[];
   pins?: readonly MapPin[];
-  me?: { position: LatLng; accuracy: number } | null;
+  me?: { position: LatLng; accuracy: number; heading?: number } | null;
+  /** Map rotation in degrees; 0 keeps north up. */
+  bearing?: number;
+  /** Dashed line from the user back to the path, when off route. */
+  rejoin?: { from: LatLng; to: LatLng } | null;
   /** Keep the map centred on `me`. */
   follow: boolean;
   /** Called when the user drags the map, so the parent can switch following off. */
@@ -28,7 +32,7 @@ const cssVar = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 /** React wrapper around MapEngine: creates it once, then passes prop changes through. */
-export function MapView({ track, route, walked, pins, me, follow, onUserPan, fitKey, bottomInset = 0 }: MapViewProps) {
+export function MapView({ track, route, walked, pins, me, bearing = 0, rejoin, follow, onUserPan, fitKey, bottomInset = 0 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<MapEngine | null>(null);
   const panHandler = useRef(onUserPan);
@@ -38,7 +42,7 @@ export function MapView({ track, route, walked, pins, me, follow, onUserPan, fit
     if (!containerRef.current) return;
     const engine = new MapEngine(
       containerRef.current,
-      { record: cssVar('--record', '#f0443a'), route: cssVar('--route', '#2f6bff'), walked: '#9aa4b5' },
+      { record: cssVar('--record', '#f0443a'), route: cssVar('--route', '#2f6bff'), walked: '#9aa4b5', rejoin: cssVar('--warn', '#f59e0b') },
       () => panHandler.current?.(),
     );
     engineRef.current = engine;
@@ -53,6 +57,8 @@ export function MapView({ track, route, walked, pins, me, follow, onUserPan, fit
   useEffect(() => engineRef.current?.setWalked(walked ?? []), [walked]);
   useEffect(() => engineRef.current?.setPins(pins ?? []), [pins]);
   useEffect(() => engineRef.current?.setMe(me ?? null, follow), [me, follow]);
+  useEffect(() => engineRef.current?.setBearing(bearing), [bearing]);
+  useEffect(() => engineRef.current?.setRejoin(rejoin ?? null), [rejoin]);
 
   useEffect(() => {
     if (!fitKey) return;

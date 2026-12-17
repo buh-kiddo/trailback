@@ -14,6 +14,7 @@ export interface MapColors {
   record: string;
   route: string;
   walked: string;
+  rejoin: string;
 }
 
 export interface EnginePin {
@@ -41,7 +42,7 @@ const BLANK_STYLE: StyleSpecification = {
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e7ebf0' } }],
 };
 
-const SOURCES = ['tb-accuracy', 'tb-route', 'tb-walked', 'tb-track'] as const;
+const SOURCES = ['tb-accuracy', 'tb-route', 'tb-walked', 'tb-track', 'tb-rejoin'] as const;
 type SourceId = (typeof SOURCES)[number];
 
 let protocolRegistered = false;
@@ -54,9 +55,14 @@ export class MapEngine {
     'tb-route': empty(),
     'tb-walked': empty(),
     'tb-track': empty(),
+    'tb-rejoin': empty(),
   };
   private pinMarkers: Marker[] = [];
   private meMarker: Marker | null = null;
+  private me: LatLng | null = null;
+  private follow = true;
+  /** Map rotation in degrees (0 = north up). */
+  private bearing = 0;
   private disposed = false;
 
   constructor(
@@ -111,6 +117,14 @@ export class MapEngine {
     this.map.addLayer({ id: 'tb-walked', type: 'line', source: 'tb-walked', layout: line, paint: { 'line-color': this.colors.walked, 'line-width': 7 } });
     this.map.addLayer({ id: 'tb-track-casing', type: 'line', source: 'tb-track', layout: line, paint: { 'line-color': '#ffffff', 'line-width': 11 } });
     this.map.addLayer({ id: 'tb-track', type: 'line', source: 'tb-track', layout: line, paint: { 'line-color': this.colors.record, 'line-width': 6 } });
+    // Dashed line from an off-route user to the point where they should rejoin the path.
+    this.map.addLayer({
+      id: 'tb-rejoin',
+      type: 'line',
+      source: 'tb-rejoin',
+      layout: line,
+      paint: { 'line-color': this.colors.rejoin, 'line-width': 4, 'line-dasharray': [0.5, 2] },
+    });
   }
 
   private setSource(id: SourceId, value: Feature | FeatureCollection) {
@@ -131,6 +145,11 @@ export class MapEngine {
     this.setSource('tb-walked', lineFeature(points));
   }
 
+  /** Shows (or with null, hides) the dashed line back to the path. */
+  setRejoin(line: { from: LatLng; to: LatLng } | null) {
+    this.setSource('tb-rejoin', line ? lineFeature([line.from, line.to]) : empty());
+  }
+
   setPins(pins: readonly EnginePin[]) {
     for (const m of this.pinMarkers) m.remove();
     this.pinMarkers = pins.map((pin) => {
@@ -142,10 +161,16 @@ export class MapEngine {
     });
   }
 
-  setMe(me: { position: LatLng; accuracy: number } | null, follow: boolean) {
+  /**
+   * Moves the "you are here" dot. `heading` (degrees from north) shows a cone for the
+   * way the user faces or goes; with `follow` the map keeps the dot in the centre.
+   */
+  setMe(me: { position: LatLng; accuracy: number; heading?: number } | null, follow: boolean) {
+    this.follow = follow;
     if (!me) {
       this.meMarker?.remove();
       this.meMarker = null;
+      this.me = null;
       this.setSource('tb-accuracy', empty());
       return;
     }
@@ -153,13 +178,33 @@ export class MapEngine {
     if (!this.meMarker) {
       const el = document.createElement('div');
       el.className = 'me-marker';
-      el.innerHTML = '<span class="me-marker__pulse"></span><span class="me-marker__dot"></span>'; // static markup only
-      this.meMarker = new Marker({ element: el }).setLngLat(at).addTo(this.map);
+      // static markup only
+      el.innerHTML = '<span class="me-marker__cone"></span><span class="me-marker__pulse"></span><span class="me-marker__dot"></span>';
+      // 'map' alignment: the cone keeps pointing the right way when the map itself is turned.
+      this.meMarker = new Marker({ element: el, rotationAlignment: 'map' }).setLngLat(at).addTo(this.map);
     } else {
       this.meMarker.setLngLat(at);
     }
+    this.meMarker.getElement().classList.toggle('me-marker--heading', me.heading !== undefined);
+    this.meMarker.setRotation(me.heading ?? 0);
+    this.me = me.position;
     this.setSource('tb-accuracy', circle(me.position, me.accuracy));
-    if (follow) this.map.easeTo({ center: at, duration: 600 });
+    if (follow) this.moveCamera(600);
+  }
+
+  /** Turns the map so `deg` (degrees from north) points up. 0 = north up. */
+  setBearing(deg: number) {
+    if (Math.abs(deg - this.bearing) < 0.5) return;
+    this.bearing = deg;
+    this.moveCamera(350);
+  }
+
+  private moveCamera(duration: number) {
+    this.map.easeTo({
+      ...(this.follow && this.me ? { center: [this.me.lng, this.me.lat] as [number, number] } : {}),
+      bearing: this.bearing,
+      duration,
+    });
   }
 
   /** Zooms to show a line, leaving room for the panels drawn over the map. */

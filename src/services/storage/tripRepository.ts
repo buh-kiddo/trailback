@@ -10,8 +10,9 @@ export interface KeyValueStore {
 
 /**
  * Persistence for trips and the in-progress recording draft.
- * All callers go through this interface, so the backing store (localStorage
- * today, IndexedDB or a native database later) can change without touching the UI.
+ * All callers go through this interface, so the backing store can change
+ * without touching the UI: IndexedDB since v0.7 (`cachedTripRepository.ts`),
+ * with this localStorage version as the fallback.
  */
 export interface TripRepository {
   list(): Trip[];
@@ -22,12 +23,17 @@ export interface TripRepository {
   saveDraft(recording: Recording): void;
   loadDraft(): Recording | null;
   clearDraft(): void;
+  /**
+   * Reports saves that fail later (stores that write in the background).
+   * Returns a function that stops listening.
+   */
+  onError(listener: (message: string) => void): () => void;
 }
 
 export class StorageError extends Error {}
 
-const TRIPS_KEY = 'trailback.trips.v1';
-const DRAFT_KEY = 'trailback.draft.v1';
+export const TRIPS_KEY = 'trailback.trips.v1';
+export const DRAFT_KEY = 'trailback.draft.v1';
 
 export function createTripRepository(store: KeyValueStore): TripRepository {
   const read = <T>(key: string, fallback: T): T => {
@@ -78,7 +84,26 @@ export function createTripRepository(store: KeyValueStore): TripRepository {
         /* nothing to clear */
       }
     },
+    // Saves here are synchronous and throw StorageError straight away instead.
+    onError: () => () => {},
   };
+}
+
+/** localStorage if it works (it can be blocked, e.g. in private browsing), else a memory-only stand-in. */
+export function browserStorage(): KeyValueStore {
+  try {
+    const probe = '__trailback_probe__';
+    localStorage.setItem(probe, '1');
+    localStorage.removeItem(probe);
+    return localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    return {
+      getItem: (k) => memory.get(k) ?? null,
+      setItem: (k, v) => void memory.set(k, v),
+      removeItem: (k) => void memory.delete(k),
+    };
+  }
 }
 
 /** Runtime check for data read from storage or a backup file. */
