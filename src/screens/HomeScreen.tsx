@@ -82,8 +82,17 @@ export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRe
                   ))}
                   {trip.stops.length > MAX_STOP_BADGES && <span className="trip__meta">+{trip.stops.length - MAX_STOP_BADGES}</span>}
                 </span>
+                {/* Someone else's trip is followed from its start; your own is retraced back. */}
                 <button className="btn btn--route btn--sm" onClick={() => onTakeBack(trip)}>
-                  <Icon name="back" size={18} /> Take me back
+                  {trip.receivedAt ? (
+                    <>
+                      <Icon name="play" size={18} /> Follow trip
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="back" size={18} /> Take me back
+                    </>
+                  )}
                 </button>
               </div>
             </li>
@@ -96,9 +105,11 @@ export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRe
 
 function TripTags({ trip, busy, offline }: { trip: Trip; busy?: string; offline: boolean }) {
   const snapped = Boolean(trip.matched && !trip.useRawPath);
-  if (!busy && !snapped && !offline) return null;
+  const shared = Boolean(trip.receivedAt);
+  if (!busy && !snapped && !offline && !shared) return null;
   return (
     <span className="tags">
+      {shared && <span className="tag tag--shared">Shared with you</span>}
       {busy && <span className="tag tag--busy">{busy}</span>}
       {snapped && (
         <span className="tag tag--good">

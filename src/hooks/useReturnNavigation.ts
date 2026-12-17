@@ -3,7 +3,7 @@ import { combinePatterns, dueCues, vibrationFor } from '../domain/announcer.ts';
 import { locateOnRoute, type Progress } from '../domain/guidance.ts';
 import { createSmoother } from '../domain/smoothing.ts';
 import { createCourseTracker } from '../domain/course.ts';
-import { buildReturnRoute, type ReturnRoute } from '../domain/returnRoute.ts';
+import { buildRoute, type ReturnRoute, type RouteDirection } from '../domain/returnRoute.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import { requestWakeLock, speak, vibrate } from '../services/device.ts';
@@ -56,9 +56,9 @@ export function useReturnNavigation() {
   useEffect(() => teardown, [teardown]);
 
   const start = useCallback(
-    (trip: Trip, source: LocationSource) => {
+    (trip: Trip, source: LocationSource, direction: RouteDirection = 'back') => {
       teardown();
-      const next = buildReturnRoute(trip);
+      const next = buildRoute(trip, direction);
       const spoken = new Set<string>();
       let segment = 0;
       let wasOffRoute = false;
@@ -70,7 +70,8 @@ export function useReturnNavigation() {
       setStartedAt(Date.now());
 
       if (voiceRef.current) {
-        speak(`Taking you back to ${next.destination.name}. ${spokenDistance(next.totalM)} to go.`);
+        const lead = direction === 'forward' ? 'Taking you to' : 'Taking you back to';
+        speak(`${lead} ${next.destination.name}. ${spokenDistance(next.totalM)} to go.`);
       }
 
       stopSourceRef.current = source.start({

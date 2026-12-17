@@ -28,6 +28,11 @@ Ordered by value to users.
 - ~~Compass mode~~: the map turns with you.
 - ~~IndexedDB storage~~ for trips ([ADR 0012](decisions/0012-trips-in-indexeddb.md)).
 
+## Done in v0.8
+
+- ~~Share a trip~~ as a link ([ADR 0013](decisions/0013-share-trips-as-self-contained-links.md)), receive it, and follow it from the start.
+- Open GPX files from other apps.
+
 ## Next
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).
@@ -37,7 +42,8 @@ Ordered by value to users.
 - **Backups with photos** (a .zip with the trip data and images), now that everything is in IndexedDB.
 - **Driving awareness:** flag stretches where the reverse direction may be one-way, using OpenStreetMap road tags.
 - **Trip editing:** trim the start and end, rename or move stops, delete GPS spikes.
-- **Share a trip** as a link or file, so someone else can follow the same path.
+- **Open share links straight in the Android app** (Android App Links). Needs a site we control at the root of a domain to host `assetlinks.json`; today links open in the browser, and the app has *Paste a shared link*.
+- **Photos in shared trips**, via a file (a .zip) rather than a link.
 - **Automated UI tests** (Playwright) for the record → return flow in CI, using the simulated location source.
 
 ## Ideas to validate first

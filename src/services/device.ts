@@ -61,3 +61,12 @@ export function downloadText(filename: string, text: string, mimeType: string): 
 export function safeFileName(name: string): string {
   return name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'trip';
 }
+
+/** Random id; falls back for older browsers and non-https dev servers. */
+export function newId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}

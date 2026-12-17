@@ -1,6 +1,6 @@
 {
   "name": "trailback",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Record a trip through several stops, then get guided back the exact way you came.",
   "type": "module",
@@ -24,6 +24,7 @@
     "@capacitor/android": "^7.0.0",
     "@capacitor/core": "^7.0.0",
     "@capacitor/local-notifications": "^7.0.0",
+    "@capacitor/share": "^7.0.4",
     "maplibre-gl": "^5.24.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

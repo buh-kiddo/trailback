@@ -28,7 +28,8 @@ export function dueCues(route: ReturnRoute, progress: Progress, spoken: Set<stri
   };
 
   if (progress.hasArrived) {
-    once('arrived', { kind: 'arrived', text: `You're back at ${route.destination.name}.` });
+    const verb = route.direction === 'forward' ? "You've arrived at" : "You're back at";
+    once('arrived', { kind: 'arrived', text: `${verb} ${route.destination.name}.` });
     return cues;
   }
 

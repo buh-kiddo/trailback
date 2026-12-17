@@ -70,6 +70,8 @@ export interface Trip {
   matched?: MatchedRoute;
   /** The user chose to follow the raw GPS line even though a snapped one exists. */
   useRawPath?: boolean;
+  /** Added in v0.8: set when the trip came from someone else (a share link or a GPX file), with when it arrived. */
+  receivedAt?: number;
 }
 
 /** The line the app draws and guides along: the snapped route when there is one, else the raw GPS track. */

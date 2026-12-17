@@ -5,16 +5,7 @@ import { createStopDetector, type DwellSuggestion } from '../domain/stopDetector
 import type { Fix, StopDetails, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
-import { buzz, requestWakeLock } from '../services/device.ts';
-
-/** Random id; falls back for older browsers and non-https dev servers. */
-function newId(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  }
-}
+import { buzz, newId, requestWakeLock } from '../services/device.ts';
 
 /** Save the draft every this many accepted points, so a crash loses little. */
 const DRAFT_EVERY_N_POINTS = 5;

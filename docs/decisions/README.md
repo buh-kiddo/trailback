@@ -16,3 +16,4 @@ Each file records one significant technical decision: the context, what was deci
 | [0010](0010-gps-smoothing.md) | GPS smoothing with a Kalman-style filter | Accepted |
 | [0011](0011-photos-in-indexeddb.md) | Stop photos in IndexedDB, separate from trips | Accepted |
 | [0012](0012-trips-in-indexeddb.md) | Trips in IndexedDB, read from memory, written in the background | Accepted |
+| [0013](0013-share-trips-as-self-contained-links.md) | Share trips as self-contained links | Accepted |

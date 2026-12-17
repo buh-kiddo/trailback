@@ -101,6 +101,11 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 24 | On the way back, walk 50 m away from the path: the banner turns red and says which side the path is on; a dashed line points to it; the voice says it once. | |
 | 25 | Tap the compass button (needle) while walking or recording: the map turns so the way you face is up, and the needle shows north. Tap again: north up. | |
 | 26 | Compass mode in a car or on a bike: the map follows the road direction, not the way the phone is held. | |
+| 27 | Trip menu → *Share trip* → *Send link*: the share sheet opens (Android app with `@capacitor/share`), or the link is copied. Send it to yourself on WhatsApp. | |
+| 28 | Open that link on another phone: it offers to add the trip; the card says *Shared with you* and has *Follow trip*. | |
+| 29 | *Follow trip* → *Simulate*: guidance runs from A to the last stop; the last stop's pin is green; arrival says *Arrived at…*. | |
+| 30 | In the Android app: *Backup & import* → *Paste a shared link*, paste the WhatsApp message: the trip is offered. | |
+| 31 | *Backup & import* → *Restore or open GPX*: pick a .gpx from another app; it appears as a trip to follow. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

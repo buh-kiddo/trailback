@@ -218,3 +218,26 @@ Picked improvement #2 next because it strengthens the three v0.3 features: clean
      - Veering 85 m off to the south-east turned the banner red: "The path is on your right · head west". A dashed line appeared and the north needle turned.
      - Walking back onto the path cleared the warning and the line.
      - Switching compass mode off returned the map to north up.
+
+## 17 December 2026: v0.8 sharing trips, following forward, GPX import
+
+1. **Path compression** (tested):
+   - `polyline.ts` checks against the format's published reference example.
+   - `simplify` (Douglas–Peucker) turns a straight line into its two ends and keeps corners.
+2. **Shared payload** (`domain/sharedTrip.ts`, tested):
+   - The round trip keeps the path, stops, notes and mode.
+   - Junk and truncated links are rejected with readable messages.
+   - Oversized names and notes are trimmed.
+   - A trip without stops gets A and B.
+3. **Following forward:** `reversedTrip` and `buildRoute(trip, 'forward')`. The way-back guidance is reused unchanged, so turns, off-route help and stop cards all work forward. Tested: A → B → C is guided from A, with a left turn at B. Arrival wording and the green destination pin follow the direction.
+4. **Links** (`services/shareLink.ts`, tested): deflate plus base64url in the `#trip=` fragment, with the simplification tightened until the link is at most 6,000 characters. A 40 km winding test drive gives about 2,800 characters. The link is also found inside a pasted message.
+5. **Sending** (`services/share.ts`): the Capacitor Share plugin, then the Web Share API, then the clipboard, then a copy-it-yourself dialog. The plugin is optional: install `@capacitor/share` for the Android share sheet.
+6. **GPX import** (`gpx.ts` `gpxToTrip`, tested): reads Trailback's own files (labels and notes kept) and other apps' files (route points, metadata name, escaped text). Waypoints far from the track are ignored.
+7. **Browser check** (three separate browser profiles acting as phones):
+   - The sender shared a trip; the link (263 characters) was copied.
+   - The receiver opened it, was offered the trip and added it. The card showed *Shared with you* and *Follow trip*.
+   - Following it guided A → C with the note card at B, the destination pin C in green, and "Arrived at Market".
+   - After a reload the trip was still there and was not offered again.
+   - A third phone pasted the whole message into *Paste a shared link*, and opened an OsmAnd-style GPX file.
+   - No errors.
+8. **Fixed on the way:** the next-stop card's letter badge (shown when a stop has a note but no photo) was pushed into a corner by a CSS rule meant for the text.

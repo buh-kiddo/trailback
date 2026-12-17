@@ -177,7 +177,9 @@ export interface Instruction {
 export function instructionFor(progress: Progress, route: ReturnRoute, formatDistance: (m: number) => string): Instruction {
   const destination = route.destination.name;
   if (progress.hasArrived) {
-    return { primary: `You're back at ${destination}`, secondary: `${formatDistance(route.totalM)} retraced` };
+    return route.direction === 'forward'
+      ? { primary: `You've arrived at ${destination}`, secondary: `${formatDistance(route.totalM)} followed` }
+      : { primary: `You're back at ${destination}`, secondary: `${formatDistance(route.totalM)} retraced` };
   }
   if (progress.isOffRoute && progress.rejoin) {
     return {

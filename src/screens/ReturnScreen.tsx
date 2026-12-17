@@ -24,7 +24,7 @@ function bannerFor(route: ReturnRoute, progress: Progress | null, error: Locatio
     return { tone: 'wait', icon: 'locate', big: 'Finding you…', text: error?.message ?? 'Waiting for the first GPS fix' };
   }
   if (progress.hasArrived) {
-    return { tone: 'done', icon: 'check', big: "You're back", text: `at ${home}` };
+    return { tone: 'done', icon: 'check', big: route.direction === 'forward' ? "You've arrived" : "You're back", text: `at ${home}` };
   }
   if (progress.isOffRoute && progress.rejoin) {
     return {
@@ -99,8 +99,10 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn,
           <div className="arrived__badge">
             <Icon name="check" size={34} />
           </div>
-          <h2 className="sheet__title">Back at {home.name}</h2>
-          <p className="sheet__lead">You retraced the whole trip.</p>
+          <h2 className="sheet__title">
+            {route.direction === 'forward' ? 'Arrived at' : 'Back at'} {home.name}
+          </h2>
+          <p className="sheet__lead">{route.direction === 'forward' ? 'You followed the whole trip.' : 'You retraced the whole trip.'}</p>
         </div>
         <div className="stats">
           <Stat value={formatDistance(route.totalM)} label="Distance" />
@@ -175,7 +177,11 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn,
 
       <NextStopCard stop={nextStop ?? home} isDestination={!nextStop} />
 
-      {isDemo && <p className="note">Demo: simulating the walk back along the recorded path.</p>}
+      {isDemo && (
+        <p className="note">
+          {route.direction === 'forward' ? 'Demo: simulating a walk along the trip from its start.' : 'Demo: simulating the walk back along the recorded path.'}
+        </p>
+      )}
     </section>
   );
 }

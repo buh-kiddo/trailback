@@ -17,10 +17,13 @@ import { useReturnNavigation } from './hooks/useReturnNavigation.ts';
 import { useLocationPreview } from './hooks/useLocationPreview.ts';
 import { useHeading } from './hooks/useHeading.ts';
 import { requestCompassPermission } from './services/compass.ts';
-import { buildReturnRoute } from './domain/returnRoute.ts';
+import { buildRoute, type RouteDirection } from './domain/returnRoute.ts';
 import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
-import { tripToGpx } from './domain/gpx.ts';
+import { gpxToTrip, tripToGpx } from './domain/gpx.ts';
+import { tripFromSharedPayload } from './domain/sharedTrip.ts';
+import { shareLink, shareLinkFor } from './services/share.ts';
+import { sharedDataIn, unpackSharedData } from './services/shareLink.ts';
 import { formatDistance } from './domain/format.ts';
 import { tripPath, type LatLng, type Stop, type StopDetails, type Trip, type TravelMode } from './domain/types.ts';
 import { inferTravelMode, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
@@ -39,7 +42,7 @@ import { createSimulatedLocationSource } from './services/location/simulatedLoca
 import { locationHelp } from './services/location/locationHelp.ts';
 import type { LocationError } from './services/location/LocationSource.ts';
 import type { TripRepository } from './services/storage/tripRepository.ts';
-import { downloadText, safeFileName } from './services/device.ts';
+import { downloadText, newId, safeFileName } from './services/device.ts';
 
 type Mode = 'home' | 'recording' | 'returning';
 
@@ -318,13 +321,13 @@ export function App({ repo }: { repo: TripRepository }) {
 
   /* ---------- the way back ---------- */
 
-  const startReturn = (trip: Trip, simulate: boolean) => {
+  const startReturn = (trip: Trip, simulate: boolean, direction: RouteDirection) => {
     guarded(() => {
       const source = simulate
-        ? createSimulatedLocationSource(jitter(resample(buildReturnRoute(trip).path, 6)))
+        ? createSimulatedLocationSource(jitter(resample(buildRoute(trip, direction).path, 6)))
         : tripLocationSource;
       preview.stop();
-      nav.start(trip, source);
+      nav.start(trip, source, direction);
       setReturnTrip(trip);
       setIsDemo(simulate);
       setFollow(true);
@@ -332,17 +335,25 @@ export function App({ repo }: { repo: TripRepository }) {
     });
   };
 
-  const askTakeBack = (trip: Trip) => {
+  /**
+   * 'back' retraces a trip from its last stop to its first; 'forward' follows it
+   * as recorded. The main button does 'back' for your own trips and 'forward'
+   * for trips shared with you; the trip menu offers the other one.
+   */
+  const askTakeBack = (trip: Trip, direction: RouteDirection = trip.receivedAt ? 'forward' : 'back') => {
     setSelectedId(trip.id);
-    const from = trip.stops[trip.stops.length - 1]?.name ?? 'the end';
-    const to = trip.stops[0]?.name ?? 'the start';
+    const first = trip.stops[0]?.name ?? 'the start';
+    const last = trip.stops[trip.stops.length - 1]?.name ?? 'the end';
+    const forward = direction === 'forward';
     setDialog({
-      title: 'Take me back',
-      message: `Retrace “${trip.name}” from ${from} to ${to}, the way you came (${formatDistance(trip.distanceM)}).`,
+      title: forward ? 'Follow this trip' : 'Take me back',
+      message: forward
+        ? `Follow “${trip.name}” from ${first} to ${last}, the way it was recorded (${formatDistance(trip.distanceM)}). Start at ${first}.`
+        : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`,
       actions: [
         { label: 'Cancel' },
-        { label: 'Simulate', onSelect: () => startReturn(trip, true) },
-        { label: 'Start', tone: 'primary', onSelect: () => startReturn(trip, false) },
+        { label: 'Simulate', onSelect: () => startReturn(trip, true, direction) },
+        { label: 'Start', tone: 'primary', onSelect: () => startReturn(trip, false, direction) },
       ],
     });
   };
@@ -369,11 +380,15 @@ export function App({ repo }: { repo: TripRepository }) {
       : '';
     setDialog({
       title: trip.name,
-      message: `${formatDistance(trip.distanceM)} · ${trip.stops.length} stops · ${TRAVEL_MODE_LABEL[mode]} · recorded ${new Date(trip.startedAt).toLocaleString()}.${credits}`,
+      message: `${formatDistance(trip.distanceM)} · ${trip.stops.length} stops · ${TRAVEL_MODE_LABEL[mode]} · ${trip.receivedAt ? 'received' : 'recorded'} ${new Date(trip.receivedAt ?? trip.startedAt).toLocaleString()}.${credits}`,
       layout: 'list',
       actions: [
         ...(working ? [] : [roadAction, { label: `Travel mode: ${TRAVEL_MODE_LABEL[mode]}`, onSelect: () => askTravelMode(trip) }]),
         ...(working ? [] : [{ label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', onSelect: () => void saveMapOffline(trip) }]),
+        trip.receivedAt
+          ? { label: `Way back (${trip.stops[trip.stops.length - 1]?.label ?? 'end'} → ${trip.stops[0]?.label ?? 'start'})`, onSelect: () => askTakeBack(trip, 'back') }
+          : { label: `Follow from the start (${trip.stops[0]?.label ?? 'start'} → ${trip.stops[trip.stops.length - 1]?.label ?? 'end'})`, onSelect: () => askTakeBack(trip, 'forward') },
+        { label: 'Share trip', onSelect: () => askShare(trip) },
         { label: 'Stops, notes & photos', onSelect: () => setStopsListTripId(trip.id) },
         { label: 'Rename', onSelect: () => askRename(trip) },
         { label: 'Export GPX file', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
@@ -382,6 +397,107 @@ export function App({ repo }: { repo: TripRepository }) {
       ],
     });
   };
+
+  /* ---------- sharing ---------- */
+
+  const askShare = (trip: Trip) =>
+    setDialog({
+      title: `Share “${trip.name}”`,
+      message:
+        'Send a link: whoever opens it can add this trip to Trailback and follow it from the start. ' +
+        'The link carries the path, stop names and notes, so anyone you send it to can see where you went. Photos stay on your phone.',
+      actions: [
+        { label: 'Cancel' },
+        { label: 'GPX file', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
+        { label: 'Send link', tone: 'primary', onSelect: () => void sendTripLink(trip) },
+      ],
+    });
+
+  const sendTripLink = async (trip: Trip) => {
+    const link = await shareLinkFor(trip);
+    const outcome = await shareLink(link, trip.name);
+    if (outcome === 'copied') notify('Link copied. Paste it into WhatsApp, SMS or email.');
+    if (outcome === 'failed') {
+      // No share sheet and no clipboard: show the link so it can be copied by hand.
+      setDialog({
+        title: 'Copy this link',
+        message: 'Select the link, copy it, and send it in any message.',
+        input: { label: 'Link', initialValue: link, maxLength: link.length },
+        actions: [{ label: 'Done', tone: 'primary' }],
+      });
+    }
+  };
+
+  /** A trip that arrived by link, waiting to be offered once nothing else is on screen. */
+  const [incoming, setIncoming] = useState<Trip | null>(null);
+
+  /** Reads a share link (or a message containing one) and offers the trip. */
+  const receiveShared = useCallback(
+    async (text: string) => {
+      const data = sharedDataIn(text);
+      if (!data) return false;
+      try {
+        setIncoming(tripFromSharedPayload(await unpackSharedData(data), newId(), Date.now()));
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'That link could not be read.');
+      }
+      return true;
+    },
+    [notify],
+  );
+
+  // Opened from a share link: read the trip, then take it out of the address bar so a reload doesn't offer it again.
+  useEffect(() => {
+    const check = () => {
+      if (!sharedDataIn(location.hash)) return;
+      void receiveShared(location.hash);
+      history.replaceState(null, '', location.pathname + location.search);
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [receiveShared]);
+
+  useEffect(() => {
+    if (!incoming || dialog || mode !== 'home') return;
+    const trip = incoming;
+    setIncoming(null);
+    const first = trip.stops[0];
+    const last = trip.stops[trip.stops.length - 1];
+    setDialog({
+      title: 'A trip was shared with you',
+      message: `“${trip.name}”: ${formatDistance(trip.distanceM)}, ${trip.stops.length} stops${first && last ? `, from ${first.name} to ${last.name}` : ''}. Add it to your trips? You can then follow it from the start.`,
+      actions: [
+        { label: 'Not now' },
+        {
+          label: 'Add trip',
+          tone: 'primary',
+          onSelect: () =>
+            guarded(() => {
+              repo.save(trip);
+              refreshTrips();
+              setSelectedId(trip.id);
+              notify(`Added “${trip.name}”. Tap Follow trip when you're at ${first?.name ?? 'the start'}.`);
+            }),
+        },
+      ],
+    });
+  }, [incoming, dialog, mode, guarded, repo, refreshTrips, notify]);
+
+  const askPasteLink = () =>
+    setDialog({
+      title: 'Add a shared trip',
+      message: 'Paste the Trailback link (or the whole message it came in).',
+      input: { label: 'Link', initialValue: '', maxLength: 20_000, placeholder: 'https://…#trip=…' },
+      actions: [
+        { label: 'Cancel' },
+        {
+          label: 'Add',
+          tone: 'primary',
+          onSelect: (text) => void receiveShared(text).then((found) => found || notify('That is not a Trailback trip link.')),
+        },
+      ],
+    });
 
   const setRawPath = (trip: Trip, useRawPath: boolean) =>
     guarded(() => {
@@ -439,9 +555,10 @@ export function App({ repo }: { repo: TripRepository }) {
 
   const openBackup = () =>
     setDialog({
-      title: 'Backup / restore',
+      title: 'Backup & import',
       message:
-        'Trips are stored on this phone only. Save a backup file to keep them safe or move them to another phone. The backup includes stop notes but not photos.',
+        'Trips are stored on this phone only. Save a backup file to keep them safe or move them to another phone (it includes stop notes but not photos). You can also add a trip someone shared with you, or open a GPX file from another app.',
+      layout: 'list',
       actions: [
         { label: 'Close' },
         {
@@ -452,7 +569,8 @@ export function App({ repo }: { repo: TripRepository }) {
               notify('Offline maps cleared');
             }),
         },
-        { label: 'Restore', onSelect: () => fileInputRef.current?.click() },
+        { label: 'Paste a shared link', onSelect: askPasteLink },
+        { label: 'Restore or open GPX', onSelect: () => fileInputRef.current?.click() },
         {
           label: 'Save backup',
           tone: 'primary',
@@ -463,8 +581,24 @@ export function App({ repo }: { repo: TripRepository }) {
 
   const onRestoreFile = async (file: File | undefined) => {
     if (!file) return;
+    const text = await file.text();
+    // A GPX file (from Trailback or another app) becomes one trip to follow.
+    if (/\.gpx$/i.test(file.name) || text.trimStart().startsWith('<')) {
+      try {
+        const trip = gpxToTrip(text, newId(), Date.now(), file.name.replace(/\.gpx$/i, ''));
+        guarded(() => {
+          repo.save(trip);
+          refreshTrips();
+          setSelectedId(trip.id);
+          notify(`Added “${trip.name}”`);
+        });
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'That GPX file could not be read.');
+      }
+      return;
+    }
     try {
-      const added = repo.importTrips(JSON.parse(await file.text()));
+      const added = repo.importTrips(JSON.parse(text));
       refreshTrips();
       notify(added ? `Restored ${added} trip${added === 1 ? '' : 's'}` : 'No new trips in that file');
     } catch {
@@ -476,8 +610,11 @@ export function App({ repo }: { repo: TripRepository }) {
 
   const selectedTrip = trips.find((t) => t.id === selectedId) ?? null;
   const stopsListTrip = stopsListTripId ? trips.find((t) => t.id === stopsListTripId) : undefined;
-  const pinsFor = (stops: readonly Stop[]): MapPin[] =>
-    stops.map((s, i) => ({ key: s.id, label: s.label, title: s.name, position: s, variant: i === 0 ? 'destination' : 'stop' }));
+  /** Map pins; the stop you are heading for is green (A on the way back, the last stop when following forward). */
+  const pinsFor = (stops: readonly Stop[], destination: 'first' | 'last' = 'first'): MapPin[] => {
+    const target = destination === 'first' ? 0 : stops.length - 1;
+    return stops.map((s, i) => ({ key: s.id, label: s.label, title: s.name, position: s, variant: i === target ? 'destination' : 'stop' }));
+  };
 
   const map = useMemo(() => {
     if (mode === 'recording' && recorder.recording) {
@@ -486,7 +623,7 @@ export function App({ repo }: { repo: TripRepository }) {
     if (mode === 'returning' && nav.route && returnTrip) {
       const p = nav.progress;
       const walked: LatLng[] = p ? [...nav.route.path.slice(0, p.segmentIndex + 1), p.snapped] : [];
-      return { route: nav.route.path, walked, pins: pinsFor(returnTrip.stops), fitKey: `return-${returnTrip.id}` };
+      return { route: nav.route.path, walked, pins: pinsFor(returnTrip.stops, nav.route.direction === 'forward' ? 'last' : 'first'), fitKey: `return-${returnTrip.id}` };
     }
     if (selectedTrip) return { track: tripPath(selectedTrip), pins: pinsFor(selectedTrip.stops), fitKey: `trip-${selectedTrip.id}` };
     return { fitKey: undefined };
@@ -656,7 +793,7 @@ export function App({ repo }: { repo: TripRepository }) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/json,.json"
+        accept="application/json,.json,.gpx,application/gpx+xml"
         hidden
         onChange={(e) => {
           void onRestoreFile(e.target.files?.[0]);

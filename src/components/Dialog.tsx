@@ -10,7 +10,7 @@ export interface DialogAction {
 export interface DialogSpec {
   title: string;
   message?: string;
-  input?: { label: string; initialValue: string };
+  input?: { label: string; initialValue: string; maxLength?: number; placeholder?: string };
   /** The last action is the default: it runs when the user presses Enter. */
   actions: DialogAction[];
   /** 'list' stacks the actions full width, for menus with several choices. */
@@ -60,7 +60,13 @@ export function Dialog({ spec, onClose }: DialogProps) {
         {spec.input && (
           <label className="field">
             <span>{spec.input.label}</span>
-            <input ref={inputRef} value={value} maxLength={40} onChange={(e) => setValue(e.target.value)} />
+            <input
+              ref={inputRef}
+              value={value}
+              maxLength={spec.input.maxLength ?? 40}
+              placeholder={spec.input.placeholder}
+              onChange={(e) => setValue(e.target.value)}
+            />
           </label>
         )}
         <div className={`dialog__actions${spec.layout === 'list' ? ' dialog__actions--list' : ''}`}>

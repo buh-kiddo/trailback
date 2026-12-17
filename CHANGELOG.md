@@ -2,6 +2,17 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-17
+
+### Added
+- **Share a trip:** trip menu → *Share trip* → *Send link*. On Android the share sheet opens (WhatsApp, SMS, email…); where there is none, the link is copied. The link carries the whole trip (path, stop names and notes) inside itself; nothing is uploaded ([ADR 0013](docs/decisions/0013-share-trips-as-self-contained-links.md)). Long trips are simplified so links stay short (about 300 characters for a 3 km walk, under 3,000 for a 40 km drive).
+- **Receive a trip:** opening a link offers to add the trip, tagged *Shared with you*. In the Android app, use *Backup & import → Paste a shared link*.
+- **Follow a trip from its start (A → D)**, not only back. It is the main button (*Follow trip*) for shared trips; for your own trips it is in the trip menu (*Follow from the start*). Arrival says "You've arrived at…", and the destination pin is green.
+- **Open GPX files** from other apps (Strava, OsmAnd, Google Earth…) via *Backup & import → Restore or open GPX*. Waypoints near the track become stops.
+
+### Changed
+- The *Backup* dialog is now *Backup & import*.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added

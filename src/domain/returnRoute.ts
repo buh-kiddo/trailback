@@ -1,5 +1,6 @@
 import { angleDelta, bearingDeg } from './geo.ts';
 import { cumulativeDistances, nearestPointIndex, resample } from './route.ts';
+import { reversedTrip } from './sharedTrip.ts';
 import { tripPath, type LatLng, type Trip } from './types.ts';
 
 /** Spacing (m) of the evenly resampled return path. */
@@ -32,8 +33,12 @@ export interface RouteStop {
   position: LatLng;
 }
 
+/** 'back': from the last stop to the first (the way back). 'forward': from the first stop to the last, following the trip as recorded. */
+export type RouteDirection = 'back' | 'forward';
+
 export interface ReturnRoute {
   tripId: string;
+  direction: RouteDirection;
   path: LatLng[];
   /** cumulative[i] = metres from the start of the return path to path[i]. */
   cumulative: number[];
@@ -74,6 +79,7 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
 
   return {
     tripId: trip.id,
+    direction: 'back',
     path,
     cumulative,
     totalM,
@@ -82,6 +88,11 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
     turns: detectTurns(path, cumulative),
     destination,
   };
+}
+
+/** Builds guidance along a trip in either direction. 'forward' follows it as recorded, ending at its last stop. */
+export function buildRoute(trip: Trip, direction: RouteDirection): ReturnRoute {
+  return direction === 'back' ? buildReturnRoute(trip) : { ...buildReturnRoute(reversedTrip(trip)), direction: 'forward' };
 }
 
 /** Finds significant direction changes along an evenly spaced path. */
