@@ -46,6 +46,15 @@ export const GUIDANCE = {
    * it (cut through elsewhere), so it is dropped. Closer than this, they are back at its corner.
    */
   rejoinSkipM: 25,
+  /**
+   * Cutting a corner without ever leaving the path's corridor (field test 4: across an open
+   * space before a sharp turn). A turn not yet taken is dropped when the user is this many
+   * times `MODE_PROFILE.offRouteMinM` from its corner, `rejoinSkipM` past it along the path,
+   * and moving away from it (so not on the far side of a hairpin, still heading for the corner).
+   */
+  cutCornerFactor: 0.85,
+  /** "Moving away from the corner": direction of travel more than this angle off the line to it. */
+  cutAwayAngleDeg: 90,
   /** "Moving away from the path": direction of travel within this angle of the line from the path to the user. */
   awayAngleDeg: 50,
   /** Early off-route needs at least this many times the GPS accuracy as distance, and this share of it as growth. */
@@ -187,7 +196,21 @@ export function locateOnRoute(
     // Back on the path well past a turn not yet taken (cut through elsewhere): that turn is skipped,
     // never repeated. Field test 3: rejoining ahead repeated the command from where the user left.
     const skippedIt = wasOffRoute && pending !== undefined && alongM > pending.at + GUIDANCE.rejoinSkipM;
-    confirmedM = Math.max(previousConfirmedM, alongPath || skippedIt ? alongM : Math.min(alongM, pending?.at ?? Infinity));
+    // Cut across the corner while staying near the path (field test 4): now past it and walking away
+    // from it, so that turn won't be made. Without this, "Now · Turn sharp right" stayed on screen
+    // 50 m beyond the corner until the user had walked along the path for a while.
+    const cutIt =
+      pending !== undefined &&
+      courseDeg !== undefined &&
+      alongM > pending.at + GUIDANCE.rejoinSkipM &&
+      (() => {
+        const corner = pointAlong(route, pending.at);
+        return (
+          distanceM(fix, corner) >= profile.offRouteMinM * GUIDANCE.cutCornerFactor &&
+          Math.abs(angleDelta(courseDeg, bearingDeg(fix, corner))) > GUIDANCE.cutAwayAngleDeg
+        );
+      })();
+    confirmedM = Math.max(previousConfirmedM, alongPath || skippedIt || cutIt ? alongM : Math.min(alongM, pending?.at ?? Infinity));
   }
 
   const nextStop = route.stops.find((s) => s.at > alongM + 15);
@@ -302,4 +325,13 @@ export function instructionFor(progress: Progress, route: ReturnRoute, formatDis
 /** "Turn left onto Moi Avenue" → "turn left onto Moi Avenue" (street names keep their capitals). */
 export function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** The point `atM` metres along the route. */
+function pointAlong(route: ReturnRoute, atM: number): LatLng {
+  const { path, cumulative } = route;
+  let i = 1;
+  while (i < path.length - 1 && cumulative[i]! < atM) i++;
+  const span = cumulative[i]! - cumulative[i - 1]!;
+  return span > 0 ? interpolate(path[i - 1]!, path[i]!, Math.min(1, Math.max(0, (atM - cumulative[i - 1]!) / span))) : path[i]!;
 }

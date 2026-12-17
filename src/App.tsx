@@ -37,6 +37,7 @@ import { inferTravelMode, pathLength, TRAVEL_MODE_LABEL } from './domain/mapMatc
 import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
 import { openAppSettings } from './services/location/nativeLocationSource.ts';
 import { isIPhone, isNativeApp } from './services/platform.ts';
+import { newVersionAvailable } from './services/updates.ts';
 import { MATCH_PROVIDER } from './services/matching/osrmMatcher.ts';
 import { clearOfflineMaps, forgetOfflineRecord, offlineRecords } from './services/maps/offlineMaps.ts';
 import { createSimulatedLocationSource } from './services/location/simulatedLocationSource.ts';
@@ -146,6 +147,31 @@ export function App({ repo }: { repo: TripRepository }) {
     showLocationHelp(liveError);
   }, [liveError, showLocationHelp]);
 
+
+  // Website: when the page comes back to the front on the home screen, check for a new
+  // version and offer to reload. Never during a recording or way back. Asked once per visit.
+  const updateOffered = useRef(false);
+  const dialogOpen = useRef(false);
+  dialogOpen.current = dialog !== null;
+  useEffect(() => {
+    if (isNativeApp() || mode !== 'home') return;
+    const check = () => {
+      if (document.visibilityState !== 'visible' || updateOffered.current) return;
+      void newVersionAvailable().then((available) => {
+        // Not over another dialog; the next return to the app asks again.
+        if (!available || updateOffered.current || dialogOpen.current) return;
+        updateOffered.current = true;
+        setDialog({
+          title: 'A new version of Trailback is ready',
+          message: 'Reload to get the latest fixes. Your trips stay on this phone.',
+          actions: [{ label: 'Later' }, { label: 'Reload', tone: 'primary', onSelect: () => location.reload() }],
+        });
+      });
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [mode]);
 
   // Offer to recover a recording that was interrupted (tab closed, phone restarted).
   useEffect(() => {

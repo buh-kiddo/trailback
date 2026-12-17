@@ -2,6 +2,20 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.2] - 2026-12-17
+
+### Fixed
+Field test 4 ("Test 3 WTE" walked again, website on iPhone, with screenshots).
+- **A cut corner no longer leaves a stale turn on the sign.** The walker cut across an open space before the sharp right at B, staying within the path's corridor, and reached the path 50 m past B. The sign still said "Now · Turn sharp right" until they had walked along the path for a while.
+  - The fix for field test 3 only covered rejoining after being *off route*.
+  - Now a turn not yet taken is also dropped when you are past it along the path, 30 m or more from its corner (walking; 34 m riding, 43 m driving), and moving away from it.
+  - Heading towards the corner keeps it, so the far side of a hairpin can't skip a turn you are still approaching.
+  - The earlier simulations are unchanged (turn timing, corner returns, missed turns, false alarms).
+- **The website no longer stays on an old version.**
+  - The service worker checks the start page with the server every time, instead of a copy the browser may keep for 10 minutes.
+  - When you come back to the app on the home screen and a new version has been published, it offers **Reload** (never during a recording or way back).
+  - In the test, a tab left open showed a design replaced hours earlier.
+
 ## [0.12.1] - 2026-12-17
 
 ### Added

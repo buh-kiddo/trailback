@@ -10,7 +10,7 @@
  *
  * Bump CACHE_VERSION to discard old app-file caches after a breaking change.
  */
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const APP_CACHE = `trailback-app-${CACHE_VERSION}`;
 /** Caches this worker owns: current and older app caches, and the old tile cache from v0.2. */
 const OWNED = /^trailback-(app|tiles)-/;
@@ -39,7 +39,10 @@ self.addEventListener('fetch', (event) => {
 async function networkFirst(request) {
   const cache = await caches.open(APP_CACHE);
   try {
-    const response = await fetch(request);
+    // The page itself is checked with the server every time (the browser may otherwise reuse
+    // GitHub Pages' copy for 10 minutes); its scripts have content hashes in their names.
+    const isPage = request.mode === 'navigate' || new URL(request.url).pathname.endsWith('/index.html');
+    const response = await fetch(request, isPage ? { cache: 'no-cache' } : undefined);
     if (response.ok) cache.put(request, response.clone());
     return response;
   } catch {

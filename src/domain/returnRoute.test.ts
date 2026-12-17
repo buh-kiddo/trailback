@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReturnRoute, describeTurn } from './returnRoute.ts';
+import { assembleRoute, buildReturnRoute, describeTurn } from './returnRoute.ts';
+import { createGuideSession } from './guideSession.ts';
 import { locateOnRoute, instructionFor } from './guidance.ts';
 import { combinePatterns, dueCues, duePrompts, vibrationFor } from './announcer.ts';
 import { formatDistance } from './format.ts';
@@ -346,5 +347,44 @@ describe('choosing the shortest way back', () => {
     const shortest = buildReturnRoute({ ...trip, wayBackShortest: true });
     assert.ok(Math.abs(shortest.totalM - 283) < 3, `shortest: ${shortest.totalM}`);
     assert.equal(shortest.streets[0]?.name, 'Diagonal Road');
+  });
+});
+
+describe('field test 4: cutting a sharp corner without leaving the path', () => {
+  // Way back: 100 m south to corner B, then a sharp right, 100 m north-west.
+  const line = [
+    ...Array.from({ length: 11 }, (_, i) => offset(0, 100 - i * 10)),
+    ...Array.from({ length: 10 }, (_, i) => offset(-(i + 1) * 7.07, (i + 1) * 7.07)),
+  ];
+  const route = assembleRoute({ tripId: 'cut', direction: 'back', mode: 'walk', byRoad: false, line, stops: [], destination: undefined });
+  const corner = route.turns.find((t) => t.side === 'right')!;
+  const walk = (points: LatLng[], start = 0) => {
+    const session = createGuideSession(route);
+    return points.map((p, i) => session.next({ ...p, accuracy: 6, timestamp: (start + i) * 1000 }));
+  };
+
+  it('has the sharp right at B', () => {
+    assert.equal(corner.kind, 'sharp');
+    assert.ok(Math.abs(corner.at - 100) < 10);
+  });
+
+  it('drops the turn once the user has cut across and left the corner behind', () => {
+    // South along the first leg to 40 m before B, then west-south-west (250°) across the open space,
+    // reaching the second leg about 40 m past the corner and crossing it at a steep angle.
+    const rad = (250 * Math.PI) / 180;
+    const points = [
+      ...Array.from({ length: 43 }, (_, i) => offset(0, 100 - i * 1.4)),
+      ...Array.from({ length: 26 }, (_, i) => offset(Math.sin(rad) * (i + 1) * 1.4, 40 + Math.cos(rad) * (i + 1) * 1.4)),
+    ];
+    const steps = walk(points);
+    const end = steps.at(-1)!;
+    assert.equal(end.progress.isOffRoute, false, 'stayed within the corridor');
+    assert.ok(end.progress.alongM > corner.at + 25, `past the corner: ${end.progress.alongM}`);
+    assert.notEqual(end.progress.nextTurn?.at, corner.at, 'no more "Turn sharp right"');
+  });
+
+  it('keeps the turn while the user is still heading for the corner (a hairpin)', () => {
+    const steps = walk(Array.from({ length: 55 }, (_, i) => offset(0, 100 - i * 1.4)));
+    assert.equal(steps.at(-1)!.progress.nextTurn?.at, corner.at);
   });
 });

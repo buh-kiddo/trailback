@@ -43,3 +43,7 @@ At a junction, split-second instructions must be right. A simulation of that tri
   - missed turns are noticed after 21–31 m (was 40–52 m);
   - 0 of 16 rejoins repeat the skipped command (was 9);
   - no false alarms in 320 walks along the path with GPS error up to about 14 m.
+
+## Amendment (v0.12.2, field test 4)
+
+A turn not yet taken is also dropped without leaving the corridor, when the user has cut the corner: they are past it along the path by 25 m, at least 0.85 × `offRouteMinM` from the corner (30 m walking), and moving more than 90° away from it. Heading towards the corner keeps the turn, so the far leg of a hairpin, close to the near one, can't skip it.

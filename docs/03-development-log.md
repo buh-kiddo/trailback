@@ -452,3 +452,31 @@ Tests: 163.
 - re-routing and log export still work.
 
 Tests: 166.
+
+## 17 December 2026: v0.12.2 field test 4
+
+The user walked "Test 3 WTE" (233 m way back, stops A, B "Ngooni", C) on the website on iPhone, v0.12.0, and sent six screenshots and the share link. No message.
+
+**Screenshots:**
+- **19:39:** "25 m · Turn sharp right"; the walker is off the line, cutting across towards the road, before B.
+- **19:40:** "Now · Turn sharp right" at 65 m to A, 50 m past B: a **stale turn**.
+- Then "Now · Keep left" at the road crossing, "Continue", and "You're back".
+- **18:10:** the pre-v0.10 design, hours after the redesign went live: an **old version** in the tab.
+
+**Cause of the stale turn:** a turn waits until the user moves *along* the path past it (ADR 0015). The fix from field test 3 dropped it only on rejoining from off route. Cutting across inside the corridor, the walker never went off route, and wasn't moving along the path's direction.
+
+**Reproducing:**
+- The share link carries the raw line, which has a plain right turn. The phone guided along the snapped line, which has a sharp one. So the exact route needs the field-test log.
+- A unit test with a sharp right and a cut at 250° shows the stale turn without the fix and none with it.
+- A hairpin approach keeps the turn.
+
+**Fix:** `cutIt` in guidance.ts. The user is:
+- past the turn by `rejoinSkipM`;
+- at least 0.85 × `offRouteMinM` from the corner;
+- moving more than 90° away from it.
+
+The field-test 1–3 simulations, re-run, give the same results.
+
+**Old version:** `sw.js` fetches the page with `cache: 'no-cache'` (cache v5). `services/updates.ts` compares the published main script name with the running one when the page becomes visible on the home screen, and offers Reload.
+
+Tests: 170.
