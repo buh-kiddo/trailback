@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addFix, finishRecording, markStop, startRecording, type Recording } from '../domain/recorder.ts';
+import { createSmoother } from '../domain/smoothing.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
@@ -58,17 +59,21 @@ export function useRecording(repo: TripRepository) {
       setError(null);
       setLastFix(null);
       let fixCount = 0;
+      const smoother = createSmoother();
 
       stopSourceRef.current = source.start({
-        onFix: (fix) => {
-          setLastFix(fix);
+        onFix: (raw) => {
           setError(null);
+          const fixIndex = fixCount;
+          fixCount += 1;
+          // Record the smoothed position: less zig-zag, so the line (and road matching) is cleaner.
+          const fix = smoother.next(raw);
           const current = recordingRef.current;
-          if (!current) return;
+          if (!fix || !current) return; // a GPS glitch, or not recording
+          setLastFix(fix);
           const result = addFix(current, fix);
           let next = result.recording;
-          if (options.autoStopAtFix?.includes(fixCount)) next = markStop(next, undefined, fix.timestamp);
-          fixCount += 1;
+          if (options.autoStopAtFix?.includes(fixIndex)) next = markStop(next, undefined, fix.timestamp);
           if (next === current) return;
           update(next);
           if (result.decision === 'accepted' && next.points.length % DRAFT_EVERY_N_POINTS === 0) {

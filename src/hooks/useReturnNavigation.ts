@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { duePrompts } from '../domain/announcer.ts';
 import { locateOnRoute, type Progress } from '../domain/guidance.ts';
+import { createSmoother } from '../domain/smoothing.ts';
 import { buildReturnRoute, type ReturnRoute } from '../domain/returnRoute.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
@@ -46,6 +47,8 @@ export function useReturnNavigation() {
       const next = buildReturnRoute(trip);
       const spoken = new Set<string>();
       let segment = 0;
+      let wasOffRoute = false;
+      const smoother = createSmoother();
       setRoute(next);
       setProgress(null);
       setError(null);
@@ -56,11 +59,15 @@ export function useReturnNavigation() {
       }
 
       stopSourceRef.current = source.start({
-        onFix: (fix) => {
-          setLastFix(fix);
+        onFix: (raw) => {
           setError(null);
-          const p = locateOnRoute(next, fix, segment);
+          // Smoothed position: a steadier dot and arrow, and fewer false off-route warnings.
+          const fix = smoother.next(raw);
+          if (!fix) return; // a GPS glitch
+          setLastFix(fix);
+          const p = locateOnRoute(next, fix, segment, wasOffRoute);
           segment = p.segmentIndex;
+          wasOffRoute = p.isOffRoute;
           setProgress(p);
           const prompts = duePrompts(next, p, spoken);
           if (prompts.length && voiceRef.current) speak(prompts.join(' '));

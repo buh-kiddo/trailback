@@ -8,6 +8,10 @@ Ordered by value to users.
 - ~~Offline maps~~: per-trip download ([ADR 0007](decisions/0007-vector-maps-with-offline-download.md)).
 - ~~Snap to roads~~ ([ADR 0008](decisions/0008-snap-to-roads-with-osrm.md)).
 
+## Done in v0.4
+
+- ~~GPS smoothing~~ and a steadier off-route warning ([ADR 0010](decisions/0010-gps-smoothing.md)).
+
 ## Next
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).

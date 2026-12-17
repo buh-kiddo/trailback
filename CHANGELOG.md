@@ -2,6 +2,12 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-17
+
+### Added
+- **GPS smoothing** while recording and on the way back: a Kalman-style filter weighs each fix by its accuracy, predicts ahead at vehicle speeds, and drops impossible jumps. In simulation it cuts position error by about 38% when walking (7.9 → 4.9 m; 16.7 → 10.5 m in a city) and 16% when driving (5.0 → 4.2 m), and settles within 1–3 m when a car stops.
+- **Steadier off-route warning:** once off route you must come back within 70% of the corridor to be "on route" again, so the warning no longer flickers along the edge of the path.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

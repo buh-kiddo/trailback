@@ -78,6 +78,14 @@ describe('locateOnRoute', () => {
     assert.match(instructionFor(p, route, formatDistance).primary, /^Off route by/);
   });
 
+  it('does not flicker between on and off route at the corridor edge', () => {
+    // 30 m east of the northbound leg: inside the 35 m corridor.
+    const edge = asFix(offset(230, 100), 0);
+    assert.equal(locateOnRoute(route, edge, 0, false).isOffRoute, false, 'still on route when arriving from the path');
+    assert.equal(locateOnRoute(route, edge, 0, true).isOffRoute, true, 'must come closer than 70% of the corridor to rejoin');
+    assert.equal(locateOnRoute(route, asFix(offset(215, 100), 0), 0, true).isOffRoute, false, 'rejoined at 15 m');
+  });
+
   it('reports arrival at stop A', () => {
     const p = locateOnRoute(route, asFix(offset(5, 0), 0), route.path.length - 3);
     assert.equal(p.hasArrived, true);

@@ -144,3 +144,18 @@ Request: build improvements 1 (snap to roads), 5 (native app) and 6 (offline map
    - 52 unit tests pass, including the matching client against a fake OSRM server (profile choice, 90-point chunks, about 1 s spacing, offline and no-match errors) and the map protocol (URL rewriting, binary tiles).
    - Full app flow in a phone-sized browser: demo → auto-snap (offline: fails quietly) → trip menu → travel mode → offline save (offline: friendly error) → way back → arrival, with no errors.
    - The map engine was type-checked against MapLibre's real definitions but driven by a stand-in during the browser test. MapLibre itself, the Capacitor packages and the APK build are first exercised by GitHub Actions and on the phone.
+
+## 17 December 2026: v0.4 GPS smoothing
+
+Picked improvement #2 next because it strengthens the three v0.3 features: cleaner lines without a connection, better input for road matching, and a steadier way back.
+
+1. **Filter** (`domain/smoothing.ts`): a Kalman-style position filter weighted by each fix's accuracy, with movement noise from apparent speed, glitch rejection and a reset after gaps.
+2. **Tuned by simulation, not guesswork.** A measurement script compared raw against smoothed error for walking, city walking and driving, plus a car stopping at lights. Iterations:
+   - Speed taken from raw fixes was inflated by wobble, which weakened smoothing (−25% only). Fixed by subtracting the expected wobble.
+   - A car lagged behind its true position, so prediction along a velocity estimate was added.
+   - Prediction made a stopped car overshoot by 28 m, so velocity is now taken from raw movement and a big disagreement makes the filter catch up.
+   - "Stopped" detection broke walking, because steps are smaller than the wobble, so prediction and stop detection now apply only at vehicle speeds.
+   - Final: walking error −38% (7.9 → 4.9 m; city 16.7 → 10.5 m), driving −16% (5.0 → 4.2 m), stopped car within 1 m after 10 s. These cases are locked in as tests.
+3. **Off-route hysteresis** in `guidance.ts` (leave at 35 m, rejoin under 70% of that), with a test at the corridor edge.
+4. **Wired in** to recording (`useRecording`) and the way back (`useReturnNavigation`); glitch fixes are dropped before they reach either.
+5. **Checked:** 62 unit tests pass; full demo flow and the GPS button flows run without errors in the phone-sized browser.

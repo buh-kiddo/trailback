@@ -12,6 +12,11 @@ export const GUIDANCE = {
   offRouteMinM: 35,
   /** Upper cap for how much poor GPS accuracy may widen the off-route corridor. */
   offRouteMaxM: 60,
+  /**
+   * Once off route, the user must come back within this share of the corridor to be "on route"
+   * again. The gap (hysteresis) stops the warning flickering when walking along its edge.
+   */
+  rejoinFactor: 0.7,
   /** Remaining distance (m) at which we say "you have arrived". */
   arrivalM: 25,
   /** Show the upcoming turn when it is closer than this (m). */
@@ -41,9 +46,11 @@ export interface Progress {
 /**
  * Locates a fix on the return route. `previousSegment` lets us search near the
  * last known position first, which stops the tracker jumping to another part of
- * the route where the path crosses or doubles back on itself.
+ * the route where the path crosses or doubles back on itself. `wasOffRoute`
+ * (the previous result) makes leaving and rejoining the route use different
+ * distances, so the warning doesn't flicker at the edge.
  */
-export function locateOnRoute(route: ReturnRoute, fix: Fix, previousSegment: number): Progress {
+export function locateOnRoute(route: ReturnRoute, fix: Fix, previousSegment: number, wasOffRoute = false): Progress {
   const { path, cumulative } = route;
   const lastSegment = path.length - 2;
 
@@ -64,7 +71,7 @@ export function locateOnRoute(route: ReturnRoute, fix: Fix, previousSegment: num
   const snapped = interpolate(path[best.segment]!, path[best.segment + 1]!, best.fraction);
 
   const corridor = Math.min(GUIDANCE.offRouteMaxM, Math.max(GUIDANCE.offRouteMinM, fix.accuracy));
-  const isOffRoute = best.distanceM > corridor;
+  const isOffRoute = wasOffRoute ? best.distanceM > corridor * GUIDANCE.rejoinFactor : best.distanceM > corridor;
 
   const aim = isOffRoute
     ? snapped

@@ -33,7 +33,8 @@ Trip {
 
 ```mermaid
 flowchart LR
-  F[GPS fix] --> A{accuracy ≤ 50 m?}
+  G[raw GPS fix] --> K[smoother: weigh by accuracy, predict at vehicle speed, drop glitches] --> F[smoothed fix]
+  F --> A{accuracy ≤ 50 m?}
   A -- no --> X1[show on map only]
   A -- yes --> B{moved ≥ max 4 m, 0.4 × accuracy?}
   B -- no --> X2[ignore: standing still / jitter]
@@ -63,7 +64,7 @@ Run on every GPS fix (`src/domain/guidance.ts`):
 
 1. **Locate** the user: project the fix onto route segments, searching first from 15 segments behind to 60 ahead of the last known position. Searching locally stops the tracker jumping to another part of a route that crosses itself. If nothing local is within 50 m, search the whole route.
 2. **Progress** = distance along the route at the projected point; **remaining** = total − progress.
-3. **Off route** if the distance to the path is more than 35 m (widened up to 60 m when GPS accuracy is poor).
+3. **Off route** if the distance to the path is more than 35 m (widened up to 60 m when GPS accuracy is poor). Once off route, the user must come back within 70% of that distance to count as on route again, so the warning doesn't flicker at the edge. Fixes are smoothed first (`domain/smoothing.ts`, [ADR 0010](decisions/0010-gps-smoothing.md)).
 4. **Arrow**: on route, it points at the path about 24 m ahead, which smooths out GPS wobble. Off route, it points straight back to the nearest spot on the path.
 5. **Arrived** when on route with 25 m or less remaining.
 
