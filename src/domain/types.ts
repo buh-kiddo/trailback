@@ -75,6 +75,8 @@ export interface WayBack {
   plannedAt: number;
   /** Checkpoints on the outbound roads the plan kept to (0 = plain best route). */
   checkpoints: number;
+  /** Planning rules it was made with (`LEGAL_RETURN.rules`); missing = 1. Older plans can be redone. */
+  rules?: number;
 }
 
 /** A finished, saved recording. */

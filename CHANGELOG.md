@@ -2,6 +2,26 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.3] - 2026-12-17
+
+### Fixed
+Found in a code review.
+- **The screen now stays on after switching apps** (website). The browser drops the screen-awake lock whenever the page is hidden: another app, a notification, the app switcher. Trailback never asked for it again, so the phone could lock, which stops GPS for websites and leaves gaps. Now it is requested again each time the page is visible. A lock arriving after recording or guidance had already stopped is released at once.
+- **Turning the voice on speaks "Voice on"** straight away. On iPhone a page may only start speaking from a tap. If the voice was off when guidance started, later directions could stay silent. Speaking from the tap unlocks it.
+- **A way back planned for an old line is not saved.** If the trip was trimmed or cut while its way back was being planned, the old plan used to be saved onto the edited trip. Now it is skipped; the edit plans its own.
+
+## [0.11.2] - 2026-12-17
+
+### Fixed
+**The way back by road no longer takes a long detour.** Tested on "Test 2 two way", a 27.8 km drive. The way back went onto the Southern Bypass and back down to Pipeline, instead of along Mombasa Road past Cabanas. Reproduced with the real routing service: 44.5 km, against 29.9 km for the plain best route.
+
+Causes ([ADR 0017](docs/decisions/0017-legal-way-back-by-road.md)):
+- **Checkpoints were placed across GPS gaps.** In a gap, the outbound line is only a guess (here, the Nairobi Expressway), and checkpoints held the way back to it. Now checkpoints go only where the phone recorded.
+- **The detour check was too loose.** A way back up to 1.6× the outbound trip, plus 500 m, was accepted. Now it may be at most 15% longer than the plain best route, plus 400 m. Otherwise fewer checkpoints are tried, and then the plain route.
+- **Checkpoints could pull the route onto a road above or beside the one driven** (the Expressway is built over Mombasa Road). Now, if the plain best route already passes every checkpoint, it is used as it is.
+
+The way back on Test 2 is now 29.85 km, all on Mombasa Road. Trips planned before this version offer **Plan the way back again (shorter routes)** in the trip menu.
+
 ## [0.11.1] - 2026-12-17
 
 ### Fixed

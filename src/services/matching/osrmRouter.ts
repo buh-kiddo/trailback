@@ -1,5 +1,5 @@
 import { parseNamedRouteResponse, OSRM_PROFILE, pathLength, type NamedPath } from '../../domain/mapMatching.ts';
-import { attempts, checkpoints, isReasonableReturn, returnRequest } from '../../domain/legalReturn.ts';
+import { attempts, checkpoints, isReasonableReturn, LEGAL_RETURN, passesCheckpoints, returnRequest } from '../../domain/legalReturn.ts';
 import { compressStreets } from '../../domain/streets.ts';
 import type { LatLng, TravelMode, WayBack } from '../../domain/types.ts';
 
@@ -55,29 +55,42 @@ export async function routeAcrossGap(a: LatLng, b: LatLng, mode: TravelMode): Pr
 /**
  * Plans the legal way back for Drive or Ride (see domain/legalReturn.ts):
  * from the last stop to the first, keeping to the outbound roads on the
- * opposite side where possible. Tries all checkpoints, then fewer, then none.
+ * opposite side where possible, but never much longer than the plain best
+ * route. `recorded` is the track split at GPS gaps: checkpoints go only there.
+ * Uses the plain route if it already passes every checkpoint; otherwise tries
+ * all checkpoints, then fewer, then the plain route.
  * Throws if the service can't be reached; resolves null if no route exists.
  */
-export async function planWayBack(outbound: readonly LatLng[], mode: 'drive' | 'ride'): Promise<WayBack | null> {
+export async function planWayBack(
+  outbound: readonly LatLng[],
+  mode: 'drive' | 'ride',
+  recorded?: readonly (readonly LatLng[])[],
+): Promise<WayBack | null> {
   const start = outbound[outbound.length - 1];
   const finish = outbound[0];
   if (!start || !finish) return null;
-  const all = checkpoints(outbound, mode);
-  const outboundM = pathLength(outbound);
+  const all = checkpoints(outbound, mode, recorded);
+  const plan = (route: NamedPath, via: number): WayBack => ({
+    path: route.path,
+    ...(route.names.some(Boolean) ? { streets: compressStreets(route.names) } : {}),
+    mode,
+    provider: ROUTE_PROVIDER.name,
+    plannedAt: Date.now(),
+    checkpoints: via,
+    rules: LEGAL_RETURN.rules,
+  });
+  const plainRequest = returnRequest(start, finish, [], mode);
+  const plain = await requestRoute(mode, plainRequest.coordinates, plainRequest.query);
+  if (!plain) return null;
+  // The plain route already goes back the way the user came: nothing to force.
+  if (passesCheckpoints(plain.path, all, mode)) return plan(plain, 0);
+  const plainM = pathLength(plain.path);
   for (const use of attempts(all.length)) {
+    if (use.length === 0) break;
     const via = use.map((i) => all[i]!);
     const { coordinates, query } = returnRequest(start, finish, via, mode);
     const route = await requestRoute(mode, coordinates, query);
-    if (route && isReasonableReturn(pathLength(route.path), outboundM)) {
-      return {
-        path: route.path,
-        ...(route.names.some(Boolean) ? { streets: compressStreets(route.names) } : {}),
-        mode,
-        provider: ROUTE_PROVIDER.name,
-        plannedAt: Date.now(),
-        checkpoints: via.length,
-      };
-    }
+    if (route && isReasonableReturn(pathLength(route.path), plainM)) return plan(route, via.length);
   }
-  return null;
+  return plan(plain, 0);
 }

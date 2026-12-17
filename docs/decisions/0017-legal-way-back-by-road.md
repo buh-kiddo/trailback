@@ -56,3 +56,10 @@ The owner's second field test (a 24 km drive recorded on the website) also showe
   - a 3 km gap filled by road.
 
   The live service couldn't be reached from the development machine. Phone checklist rows 37–40 are the field check.
+
+## Amendment (v0.11.2, Test 2 way back)
+
+- Checkpoints are placed only within 60 m of stretches the phone recorded, never across GPS gaps (where the outbound line is a guessed route).
+- The plain best route from B to A is requested first. If it passes every checkpoint (within the checkpoint radius), it is the way back. This avoids pulling the route onto a road that only overlaps the one driven, such as the Nairobi Expressway above Mombasa Road.
+- A way back through checkpoints is accepted only if it is at most 1.15 × the plain route + 400 m (it was 1.6 × the outbound trip + 500 m).
+- Field result: Test 2 went from 44.5 km (Southern Bypass loop) to 29.85 km (Mombasa Road).

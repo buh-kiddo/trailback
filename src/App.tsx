@@ -20,7 +20,8 @@ import { useHeading } from './hooks/useHeading.ts';
 import { requestCompassPermission } from './services/compass.ts';
 import { currentTheme, onThemeChange, setThemeChoice, THEME_LABEL, themeChoice, type ThemeChoice } from './services/theme.ts';
 import { buildRoute, usesWayBack, type RouteDirection } from './domain/returnRoute.ts';
-import { needsLegalReturn } from './domain/legalReturn.ts';
+import { isOutdatedWayBack, needsLegalReturn } from './domain/legalReturn.ts';
+import { splitAtGaps } from './domain/gaps.ts';
 import { cleanPath, type EditResult } from './domain/tripEdit.ts';
 import { planWayBack } from './services/matching/osrmRouter.ts';
 import { resample } from './domain/route.ts';
@@ -55,6 +56,11 @@ type Mode = 'home' | 'recording' | 'returning';
 const PANEL_PEEK: Record<Mode, number> = { home: 200, recording: 120, returning: 100 };
 
 /** `repo` is opened before the first render (see main.tsx), so trips are ready at once. */
+/** Same line, point for point (trips are re-read from storage, so not the same object). */
+function samePath(a: readonly LatLng[], b: readonly LatLng[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.lat === b[i]!.lat && p.lng === b[i]!.lng);
+}
+
 export function App({ repo }: { repo: TripRepository }) {
   const [trips, setTrips] = useState<Trip[]>(() => repo.list());
   const [selectedId, setSelectedId] = useState<string | null>(() => repo.list()[0]?.id ?? null);
@@ -146,9 +152,14 @@ export function App({ repo }: { repo: TripRepository }) {
       if (!trip || !needsLegalReturn(mode)) return;
       setBusyFor(trip.id, 'Planning the way back by road…');
       try {
-        const wayBack = await planWayBack(cleanPath(tripPath(trip)), mode);
+        // Checkpoints only on stretches the phone recorded, not across GPS gaps.
+        const recorded = splitAtGaps(trip.points).filter((run) => run.length >= 2);
+        const wayBack = await planWayBack(cleanPath(tripPath(trip)), mode, recorded);
         const latest = repo.list().find((t) => t.id === tripId);
-        if (wayBack && latest) {
+        // Edited (trimmed, cut, snapped again) while planning: this plan is for the old line.
+        // The edit starts its own planning.
+        const unchanged = latest && samePath(tripPath(latest), tripPath(trip));
+        if (wayBack && latest && unchanged) {
           guarded(() => repo.save({ ...latest, wayBack }));
           refreshTrips();
         }
@@ -471,9 +482,11 @@ export function App({ repo }: { repo: TripRepository }) {
       ? []
       : !trip.wayBack || trip.wayBack.mode !== mode
         ? [{ label: 'Plan the way back by road', icon: 'route', onSelect: () => void planTripWayBack(trip.id) }]
-        : trip.retraceExactly
-          ? [{ label: 'Way back: use the roads (one-way rules)', icon: 'route', onSelect: () => setRetrace(trip, false) }]
-          : [{ label: 'Way back: retrace my exact line instead', icon: 'route', onSelect: () => setRetrace(trip, true) }];
+        : isOutdatedWayBack(trip.wayBack)
+          ? [{ label: 'Plan the way back again (shorter routes)', icon: 'route', onSelect: () => void planTripWayBack(trip.id) }]
+          : trip.retraceExactly
+            ? [{ label: 'Way back: use the roads (one-way rules)', icon: 'route', onSelect: () => setRetrace(trip, false) }]
+            : [{ label: 'Way back: retrace my exact line instead', icon: 'route', onSelect: () => setRetrace(trip, true) }];
     const credits = trip.matched
       ? ` Roads matched by ${MATCH_PROVIDER.name}. Map data © OpenStreetMap contributors; spot a mistake? openstreetmap.org/fixthemap`
       : '';

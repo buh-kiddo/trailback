@@ -7,7 +7,7 @@ import { applyEdit, findGpsNoise, NO_EDIT } from '../domain/tripEdit.ts';
 import type { Fix, StopDetails, TravelMode, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
-import { buzz, newId, requestWakeLock } from '../services/device.ts';
+import { buzz, newId, keepScreenOn } from '../services/device.ts';
 
 /** Save the draft every this many accepted points, so a crash loses little. */
 const DRAFT_EVERY_N_POINTS = 5;
@@ -92,9 +92,7 @@ export function useRecording(repo: TripRepository) {
         onError: setError,
         onEnd: options.onSourceEnd,
       });
-      void requestWakeLock().then((release) => {
-        releaseWakeLockRef.current = release;
-      });
+      releaseWakeLockRef.current = keepScreenOn();
     },
     [repo, teardown, update],
   );

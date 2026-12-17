@@ -367,3 +367,37 @@ Report: "it told me to turn with 20 m away", and after leaving the path and comi
    - turn timing unchanged.
 
    Four unit tests were added (137 total).
+
+## 17 December 2026: v0.11.2 way back by road takes a detour
+
+The user simulated the way back of "Test 2 two way" (Drive, "on road"). It took the Southern Bypass and came back down to Pipeline instead of the shorter Mombasa Road past Cabanas, which they had driven.
+
+1. **Reproduced** with the real routing service (allowed in this session for the first time):
+   - snapped trip 27.8 km with 8 gaps filled;
+   - way back 44.5 km through 18 checkpoints, including the Southern Bypass;
+   - plain best route 29.9 km.
+
+   It passed the old check because 44.5 ≤ 27.8 × 1.6 + 0.5.
+2. **Causes:**
+   - checkpoints on gap fills (guessed roads);
+   - a detour check measured against the outbound trip, not the best route;
+   - a checkpoint on Mombasa Road also matches the Nairobi Expressway built above it.
+
+   OSRM on this server does not accept `exclude=toll`.
+3. **Fixes:**
+   - `checkpoints(…, recorded)` keeps only checkpoints within 60 m of a recorded stretch;
+   - the plain route is requested first and used if it passes every checkpoint (`passesCheckpoints`);
+   - otherwise a way back through checkpoints is accepted only within 1.15 × the plain route + 400 m.
+4. **After:** Test 2's way back is 29.85 km, Mombasa Road throughout, with no Expressway or Bypass.
+
+   Tests: five added or changed (141 total).
+
+## 17 December 2026: v0.11.3 code review
+
+The user asked for a check for bugs. A read through the recording and guidance hooks, the device wrappers and the trip actions found three:
+
+1. **Wake lock lost after the page is hidden.** `requestWakeLock()` asked once. Browsers release the lock when the page is hidden and never restore it, so after a glance at another app the phone could lock, which on the website stops GPS. A lock resolving after teardown was also never released. Replaced by `keepScreenOn()`, which asks again on `visibilitychange` and releases late arrivals; two tests use a fake Wake Lock API.
+2. **iPhone speech.** Safari may only start speech from a user gesture. Turning the voice on now speaks "Voice on" from the tap.
+3. **Stale way back.** `planTripWayBack` saved its plan onto the latest trip even if its line had changed meanwhile. It now checks the line is unchanged.
+
+Tests: 144.

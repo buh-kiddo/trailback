@@ -6,7 +6,7 @@ import { createCourseTracker } from '../domain/course.ts';
 import { buildRoute, type ReturnRoute, type RouteDirection } from '../domain/returnRoute.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
-import { requestWakeLock, speak, vibrate } from '../services/device.ts';
+import { keepScreenOn, speak, vibrate } from '../services/device.ts';
 import { spokenDistance } from '../domain/format.ts';
 
 const VOICE_KEY = 'trailback.voice';
@@ -100,9 +100,7 @@ export function useReturnNavigation() {
         },
         onError: setError,
       });
-      void requestWakeLock().then((release) => {
-        releaseWakeLockRef.current = release;
-      });
+      releaseWakeLockRef.current = keepScreenOn();
     },
     [teardown],
   );
@@ -118,6 +116,9 @@ export function useReturnNavigation() {
     setVoiceOn((on) => {
       savePreference(VOICE_KEY, !on);
       if (on) window.speechSynthesis?.cancel();
+      // Speaking from the tap itself also unlocks speech on iPhone, where a page
+      // may only start talking from a tap; later prompts then work from GPS updates.
+      else speak('Voice on');
       return !on;
     });
   }, []);

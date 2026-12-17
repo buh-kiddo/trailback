@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { attempts, checkpoints, isReasonableReturn, LEGAL_RETURN, returnRequest } from './legalReturn.ts';
+import { attempts, checkpoints, isOutdatedWayBack, isReasonableReturn, LEGAL_RETURN, returnRequest } from './legalReturn.ts';
 import { findGapsByDistance, findRecordingGaps, splitAtGaps } from './gaps.ts';
 import { parseNamedRouteResponse } from './mapMatching.ts';
 import { buildRoute, buildReturnRoute, usesWayBack } from './returnRoute.ts';
@@ -48,9 +48,21 @@ describe('checkpoints for the legal way back', () => {
     assert.deepEqual(attempts(0), [[]]);
   });
 
-  it('reject a way back that is a long detour', () => {
+  it('reject a way back that is a long detour compared with the plain route', () => {
     assert.equal(isReasonableReturn(6500, 6000), true);
     assert.equal(isReasonableReturn(12000, 6000), false);
+    assert.equal(isReasonableReturn(44_534, 29_850), false, 'field test: Southern Bypass loop');
+  });
+
+  it('know a way back planned with older rules', () => {
+    assert.equal(isOutdatedWayBack({}), true, 'plans from v0.11.0 have no rules number');
+    assert.equal(isOutdatedWayBack({ rules: LEGAL_RETURN.rules }), false);
+  });
+
+  it('place checkpoints only near recorded stretches', () => {
+    const line = Array.from({ length: 121 }, (_, i) => ({ lat: -1.3 + (i * 50) / 111_195, lng: 36.9 }));
+    assert.equal(checkpoints(line, 'drive').length, 3);
+    assert.equal(checkpoints(line, 'drive', [line.slice(0, 40)]).length, 1, 'only the one at 1.5 km is on the recorded first 2 km');
   });
 });
 

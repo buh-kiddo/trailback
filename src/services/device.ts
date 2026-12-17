@@ -3,17 +3,43 @@
  * because none of them is essential to recording or navigating.
  */
 
-/** Keeps the screen on. Browsers pause GPS for web pages when the screen locks. */
-export async function requestWakeLock(): Promise<() => void> {
-  try {
-    if ('wakeLock' in navigator) {
-      const sentinel = await navigator.wakeLock.request('screen');
-      return () => void sentinel.release().catch(() => {});
+/**
+ * Keeps the screen on while recording or guiding. Browsers pause GPS for web
+ * pages when the screen locks, so this matters on the website.
+ *
+ * The browser drops the lock whenever the page is hidden (another app, a
+ * notification, the app switcher) and does not take it back by itself, so it
+ * is asked for again each time the page becomes visible. Returns a function
+ * that stops all of this; it is safe to call before the first request resolves.
+ */
+export function keepScreenOn(): () => void {
+  let stopped = false;
+  let sentinel: WakeLockSentinel | null = null;
+  const acquire = async () => {
+    if (stopped || sentinel || document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (stopped) {
+        void lock.release().catch(() => {});
+        return;
+      }
+      sentinel = lock;
+      lock.addEventListener('release', () => {
+        if (sentinel === lock) sentinel = null;
+      });
+    } catch {
+      /* denied, or the page is not visible */
     }
-  } catch {
-    /* denied, or the page is not visible */
-  }
-  return () => {};
+  };
+  const onVisibility = () => void acquire();
+  document.addEventListener('visibilitychange', onVisibility);
+  void acquire();
+  return () => {
+    stopped = true;
+    document.removeEventListener('visibilitychange', onVisibility);
+    void sentinel?.release().catch(() => {});
+    sentinel = null;
+  };
 }
 
 /** Speaks a short prompt. Cancels anything still being said so prompts never queue up. */
