@@ -4,9 +4,12 @@ import { App } from './App.tsx';
 import './styles.css';
 import { isNativeApp } from './services/platform.ts';
 import { openTripRepository } from './services/storage/openTripRepository.ts';
+import { initTheme } from './services/theme.ts';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element in index.html');
+
+initTheme();
 
 // Open trip storage first (IndexedDB takes a moment), so the app starts with its trips.
 void openTripRepository().then((repo) =>

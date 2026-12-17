@@ -16,11 +16,14 @@ interface HomeScreenProps {
   onTakeBack: (trip: Trip) => void;
   onMore: (trip: Trip) => void;
   onBackup: () => void;
+  /** Light or dark, shown on the Appearance button. */
+  theme: 'light' | 'dark';
+  onAppearance: () => void;
 }
 
 const MAX_STOP_BADGES = 6;
 
-export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRecord, onDemo, onTakeBack, onMore, onBackup }: HomeScreenProps) {
+export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRecord, onDemo, onTakeBack, onMore, onBackup, theme, onAppearance }: HomeScreenProps) {
   return (
     <section className="sheet glass" aria-label="Trips">
       <div>
@@ -38,6 +41,9 @@ export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRe
         </button>
         <button className="btn btn--pill" onClick={onBackup}>
           <Icon name="download" size={18} /> Backup
+        </button>
+        <button className="btn btn--pill" onClick={onAppearance} aria-label="Appearance: light or dark">
+          <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} /> Appearance
         </button>
       </div>
 

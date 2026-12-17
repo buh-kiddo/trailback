@@ -2,6 +2,7 @@ import { addProtocol, LngLatBounds, Map as MapLibreMap, Marker, type GeoJSONSour
 import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
 import type { LatLng } from '../domain/types.ts';
 import { loadStyle, mapProtocol, PROTOCOL, type MapScheme } from '../services/maps/mapCache.ts';
+import { currentTheme, onThemeChange } from '../services/theme.ts';
 
 /**
  * The map, without React. MapLibre draws OpenFreeMap vector tiles; this class
@@ -49,7 +50,6 @@ let protocolRegistered = false;
 
 export class MapEngine {
   private readonly map: MapLibreMap;
-  private readonly scheme = window.matchMedia('(prefers-color-scheme: dark)');
   private readonly data: Record<SourceId, Feature | FeatureCollection> = {
     'tb-accuracy': empty(),
     'tb-route': empty(),
@@ -64,6 +64,7 @@ export class MapEngine {
   /** Map rotation in degrees (0 = north up). */
   private bearing = 0;
   private disposed = false;
+  private readonly stopThemeWatch: () => void;
 
   constructor(
     container: HTMLElement,
@@ -90,13 +91,13 @@ export class MapEngine {
     this.map.on('dragstart', (e) => {
       if (e.originalEvent) onUserPan();
     });
-    this.scheme.addEventListener('change', this.applyScheme);
+    this.stopThemeWatch = onThemeChange(this.applyScheme);
     this.applyScheme();
   }
 
-  /** Loads the light or dark style to match the phone's appearance setting. */
+  /** Loads the light or dark map style to match the app's appearance (services/theme.ts). */
   private readonly applyScheme = () => {
-    const scheme: MapScheme = this.scheme.matches ? 'dark' : 'light';
+    const scheme: MapScheme = currentTheme();
     loadStyle(scheme)
       .then((style) => {
         // diff:false forces a full reload, so 'style.load' fires and our layers are re-added.
@@ -218,7 +219,7 @@ export class MapEngine {
 
   destroy() {
     this.disposed = true;
-    this.scheme.removeEventListener('change', this.applyScheme);
+    this.stopThemeWatch();
     this.map.remove();
   }
 }

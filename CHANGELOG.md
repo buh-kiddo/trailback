@@ -2,6 +2,11 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.3] - 2026-12-17
+
+### Added
+- **Appearance setting:** *Appearance* on the home screen offers **Match phone** (the default, as before), **Light** or **Dark**. The screens and the map follow it, and the choice is remembered on the device (`services/theme.ts`; the page carries `data-theme`, which the CSS and the map read instead of the phone setting directly).
+
 ## [0.9.2] - 2026-12-17
 
 ### Fixed

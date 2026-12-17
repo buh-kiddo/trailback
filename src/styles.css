@@ -38,8 +38,8 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Dark theme: chosen in Appearance, or following the phone (services/theme.ts sets data-theme). */
+:root[data-theme='dark'] {
     --bg: #0b0f17;
     --surface: rgb(20 25 35 / 0.82);
     --surface-solid: #141923;
@@ -50,7 +50,6 @@
     --shadow-lg: 0 18px 50px -12px rgb(0 0 0 / 0.7);
     --shadow-md: 0 8px 24px -6px rgb(0 0 0 / 0.6);
     color-scheme: dark;
-  }
 }
 
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }

@@ -19,6 +19,7 @@ import { useReturnNavigation } from './hooks/useReturnNavigation.ts';
 import { useLocationPreview } from './hooks/useLocationPreview.ts';
 import { useHeading } from './hooks/useHeading.ts';
 import { requestCompassPermission } from './services/compass.ts';
+import { currentTheme, onThemeChange, setThemeChoice, THEME_LABEL, themeChoice, type ThemeChoice } from './services/theme.ts';
 import { buildRoute, type RouteDirection } from './domain/returnRoute.ts';
 import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
@@ -58,6 +59,9 @@ export function App({ repo }: { repo: TripRepository }) {
   const [mode, setMode] = useState<Mode>('home');
   const [isDemo, setIsDemo] = useState(false);
   const [follow, setFollow] = useState(true);
+  /** Light or dark, as currently shown (follows the phone when the choice is Match phone). */
+  const [theme, setTheme] = useState(currentTheme);
+  useEffect(() => onThemeChange(setTheme), []);
   /** Compass mode: the map turns so the way you face or go points up. */
   const [compassMode, setCompassMode] = useState(() => readFlag(COMPASS_KEY));
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
@@ -604,6 +608,20 @@ export function App({ repo }: { repo: TripRepository }) {
       ],
     });
 
+  const askAppearance = () => {
+    const chosen = themeChoice();
+    setDialog({
+      title: 'Appearance',
+      message: 'Light or dark screens and map. “Match phone” follows your phone’s dark mode setting.',
+      layout: 'list',
+      actions: (['system', 'light', 'dark'] as const satisfies readonly ThemeChoice[]).map((choice) => ({
+        label: `${THEME_LABEL[choice]}${choice === chosen ? ' ✓' : ''}`,
+        tone: choice === chosen ? ('primary' as const) : ('plain' as const),
+        onSelect: () => setThemeChoice(choice),
+      })),
+    });
+  };
+
   const onRestoreFile = async (file: File | undefined) => {
     if (!file) return;
     const text = await file.text();
@@ -755,6 +773,8 @@ export function App({ repo }: { repo: TripRepository }) {
             onTakeBack={askTakeBack}
             onMore={openTripMenu}
             onBackup={openBackup}
+            theme={theme}
+            onAppearance={askAppearance}
           />
         )}
         {mode === 'recording' && recorder.recording && (

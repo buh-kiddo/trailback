@@ -110,6 +110,7 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 33 | An older snapped trip: trip menu shows *Snap again to add street names*; after it, names appear. | |
 | 34 | Trip menu → *Edit*: drag *Cut from the start*; the cut part turns grey on the map. Untick a stop, save: stops are re-lettered. | |
 | 35 | While recording, pick *Drive*: the saved trip's menu says *Driving*, and on the way back the first turn warning comes about 400 m before. | |
+| 36 | *Appearance* → *Light* with the phone in dark mode: screens and map turn light, and stay light after closing the app. *Match phone* follows the phone again. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 
