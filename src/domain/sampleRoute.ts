@@ -3,7 +3,8 @@ import type { LatLng } from './types.ts';
 
 /**
  * A short walk through Nairobi's CBD, used by demo mode so the app can be shown
- * without travelling. The corners double as stops B, C and D.
+ * without travelling. The corners double as stops B, C and D, and the walk
+ * pauses for a few minutes at one corner to show automatic stop suggestions.
  */
 const WAYPOINTS: LatLng[] = [
   { lat: -1.28745, lng: 36.81722 },
@@ -16,6 +17,10 @@ const WAYPOINTS: LatLng[] = [
   { lat: -1.2946, lng: 36.82085 }, // D
 ];
 const STOP_AT_WAYPOINT = new Set([2, 4, 7]);
+/** Demo mode pauses at this corner (between B and C) long enough to trigger an automatic stop suggestion. */
+const PAUSE_AT_WAYPOINT = 3;
+/** Points repeated during the pause; the simulator spaces points 4 s apart, so 55 ≈ 3½ minutes. */
+const PAUSE_POINTS = 55;
 
 export interface SampleTrack {
   points: LatLng[];
@@ -34,6 +39,12 @@ export function sampleTrack(stepM = 7, noiseDeg = 0.00003, random: () => number 
       points.push({ lat: p.lat + (random() - 0.5) * noiseDeg, lng: p.lng + (random() - 0.5) * noiseDeg });
     });
     if (STOP_AT_WAYPOINT.has(i + 1)) stopIndices.push(points.length - 1);
+    if (i + 1 === PAUSE_AT_WAYPOINT) {
+      const corner = WAYPOINTS[i + 1]!;
+      for (let k = 0; k < PAUSE_POINTS; k++) {
+        points.push({ lat: corner.lat + (random() - 0.5) * noiseDeg, lng: corner.lng + (random() - 0.5) * noiseDeg });
+      }
+    }
   }
   return { points, stopIndices };
 }

@@ -1,5 +1,5 @@
 import { distanceM } from './geo.ts';
-import type { Fix, Stop, TrackPoint, Trip } from './types.ts';
+import type { Fix, Stop, StopDetails, TrackPoint, Trip } from './types.ts';
 
 /** Tuning for which GPS fixes are kept. Values chosen for walking through driving. */
 export const TRACK_FILTER = {
@@ -72,7 +72,8 @@ export function addFix(rec: Recording, fix: Fix): { recording: Recording; decisi
 }
 
 /** Marks the latest recorded point as a stop. Returns the recording unchanged if there is no point yet. */
-export function markStop(rec: Recording, name: string | undefined, now: number): Recording {
+export function markStop(rec: Recording, nameOrDetails: string | StopDetails | undefined, now: number): Recording {
+  const details: StopDetails = typeof nameOrDetails === 'string' ? { name: nameOrDetails } : (nameOrDetails ?? {});
   const pointIndex = rec.points.length - 1;
   const point = rec.points[pointIndex];
   if (!point) return rec;
@@ -80,11 +81,13 @@ export function markStop(rec: Recording, name: string | undefined, now: number):
   const stop: Stop = {
     id: `${now.toString(36)}-${rec.stops.length}`,
     label,
-    name: name?.trim() || label,
+    name: details.name?.trim() || label,
     lat: point.lat,
     lng: point.lng,
     t: now,
     pointIndex,
+    ...(details.note?.trim() ? { note: details.note.trim() } : {}),
+    ...(details.photoId ? { photoId: details.photoId } : {}),
   };
   return { ...rec, stops: [...rec.stops, stop] };
 }

@@ -25,6 +25,8 @@ export interface Turn {
 export interface RouteStop {
   label: string;
   name: string;
+  note?: string;
+  photoId?: string;
   /** Distance along the return path (m). */
   at: number;
   position: LatLng;
@@ -58,6 +60,8 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
     .map((s) => ({
       label: s.label,
       name: s.name,
+      note: s.note,
+      photoId: s.photoId,
       position: { lat: s.lat, lng: s.lng },
       at: cumulative[nearestPointIndex(path, s)]!,
     }))
@@ -65,7 +69,7 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
 
   const first = trip.stops[0];
   const destination: RouteStop = first
-    ? { label: first.label, name: first.name, position: { lat: first.lat, lng: first.lng }, at: totalM }
+    ? { label: first.label, name: first.name, note: first.note, photoId: first.photoId, position: { lat: first.lat, lng: first.lng }, at: totalM }
     : { label: 'A', name: 'Start', position: path[path.length - 1]!, at: totalM };
 
   return {

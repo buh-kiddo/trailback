@@ -2,6 +2,17 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-17
+
+### Added
+- **Automatic stop suggestions:** while recording, staying within about 35 m of one spot for 3 minutes brings up "You've been here 3 min. Mark it as a stop?" (with a short vibration). It won't suggest a place already marked, and it suggests each place once. The demo walk now pauses at a corner to show this.
+- **Notes and photos on stops:** marking a stop opens an editor for its name, a note ("blue gate, turn left after the kiosk") and a photo from the camera or gallery. On the way back the next stop shows its photo and note.
+- **Stops, notes & photos** in the trip menu: view and edit the stops of a saved trip at any time.
+- Notes are included in GPX exports (as waypoint descriptions) and in backups.
+
+### Changed
+- Photos are resized (longest side 1280 px) and stored in IndexedDB, separately from trips ([ADR 0011](docs/decisions/0011-photos-in-indexeddb.md)). Deleting a trip or discarding a recording deletes its photos.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

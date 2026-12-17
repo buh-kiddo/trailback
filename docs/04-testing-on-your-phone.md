@@ -94,6 +94,9 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 17 | Android app: start recording, lock the phone for 10 minutes while walking; the track has no gap. | |
 | 18 | On the way back with the phone in a pocket: a light buzz before each turn, then 2 pulses at a left turn and 3 at a right turn. | |
 | 19 | Drag the bottom panel down: the map shows more and the key line stays visible; tap the handle to bring it back. | |
+| 20 | While recording, stand in one place for 3 minutes: the phone buzzes and offers to mark a stop. | |
+| 21 | Mark a stop with a note and a photo from the camera. On the way back, the card for that stop shows both. | |
+| 22 | Trip menu → *Stops, notes & photos*: add a note to an older stop; it shows on the way back. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

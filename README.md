@@ -12,6 +12,7 @@ Trailback is a mobile web app (a Progressive Web App) with a full-screen map, tu
 | **Save** | Finish the trip and name it. Trips are kept on the phone. |
 | **Snap to roads** | After saving, the trip is matched to real streets and footpaths, so the way back follows the roads rather than GPS drift. |
 | **Offline maps** | Save the map along a trip so the way back works with no signal. |
+| **Notes & photos** | Give each stop a note and a photo so you recognise it on the way back. If you pause for 3 minutes, the app offers to mark the spot as a stop. |
 | **In your pocket** | Vibrates before and at each turn (left = 2 pulses, right = 3), so you needn't look at the screen. |
 | **Take me back** | Reverses the saved path and guides you along it: a direction arrow, warnings before each turn ("Turn left in 80 m"), the next stop, distance remaining, spoken prompts, and a warning if you leave the path. |
 | **Demo** | Replays a sample walk through Nairobi CBD, then simulates the way back, so the app can be shown without travelling. |

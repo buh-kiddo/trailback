@@ -14,3 +14,4 @@ Each file records one significant technical decision: the context, what was deci
 | [0008](0008-snap-to-roads-with-osrm.md) | Snap to roads with OSRM map matching | Accepted |
 | [0009](0009-native-android-app-with-capacitor.md) | Native Android app with Capacitor, built by GitHub Actions | Accepted |
 | [0010](0010-gps-smoothing.md) | GPS smoothing with a Kalman-style filter | Accepted |
+| [0011](0011-photos-in-indexeddb.md) | Stop photos in IndexedDB, separate from trips | Accepted |

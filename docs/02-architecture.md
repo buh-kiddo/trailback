@@ -50,6 +50,8 @@ flowchart LR
 
 Code: `src/domain/recorder.ts`.
 
+**Stop suggestions:** every smoothed fix also goes to `stopDetector.ts`. Staying within 35 m for 3 minutes, away from existing stops, raises a suggestion; the user chooses whether to mark it. Stops can carry a note and a photo id; photos themselves are in IndexedDB (`services/storage/photoStore.ts`, [ADR 0011](decisions/0011-photos-in-indexeddb.md)).
+
 ## The way back: how guidance is computed
 
 Built once when the user taps **Take me back** (`src/domain/returnRoute.ts`):

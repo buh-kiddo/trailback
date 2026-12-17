@@ -17,6 +17,11 @@ Ordered by value to users.
 - ~~Vibration on turns~~ (left = 2 pulses, right = 3).
 - ~~Swipeable bottom panel~~.
 
+## Done in v0.6
+
+- ~~Automatic stop suggestions~~.
+- ~~Photos and notes on stops~~ ([ADR 0011](decisions/0011-photos-in-indexeddb.md)).
+
 ## Next
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).
@@ -31,6 +36,4 @@ Ordered by value to users.
 
 ## Ideas to validate first
 
-- Automatic stop detection (stationary for more than N minutes)
-- Photos attached to stops
 - Turn-by-turn instructions read from street names (reverse geocoding)

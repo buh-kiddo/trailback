@@ -1,6 +1,6 @@
 {
   "name": "trailback",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Record a trip through several stops, then get guided back the exact way you came.",
   "type": "module",

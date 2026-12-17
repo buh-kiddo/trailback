@@ -28,6 +28,17 @@ export interface Stop extends LatLng {
   t: number;
   /** Index into `Trip.points` of the point the stop was attached to. */
   pointIndex: number;
+  /** Added in v0.6: a reminder for the way back, e.g. "Blue gate, turn after the kiosk". */
+  note?: string;
+  /** Added in v0.6: id of a photo in the photo store (photos are kept out of the trip data). */
+  photoId?: string;
+}
+
+/** What the user can describe about a stop. */
+export interface StopDetails {
+  name?: string;
+  note?: string;
+  photoId?: string;
 }
 
 /** How the trip was travelled. Picks the road network used to snap the track. */

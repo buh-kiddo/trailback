@@ -4,6 +4,7 @@ import { Stat } from '../components/Stat.tsx';
 import { formatDistance, formatDuration } from '../domain/format.ts';
 import { stopLabel, type Recording } from '../domain/recorder.ts';
 import { useNow } from '../hooks/useNow.ts';
+import type { DwellSuggestion } from '../domain/stopDetector.ts';
 import type { LocationError } from '../services/location/LocationSource.ts';
 
 /** Floating pill (top-left) showing that recording is live, with elapsed time. */
@@ -24,17 +25,37 @@ interface RecordingScreenProps {
   isDemo: boolean;
   /** True in the Android app, where recording continues with the screen locked. */
   backgroundCapable: boolean;
+  /** Set when the user has stayed in one place for a few minutes. */
+  suggestion: DwellSuggestion | null;
   onMarkStop: () => void;
+  onDismissSuggestion: () => void;
   onFinish: () => void;
 }
 
-export function RecordingScreen({ recording, error, isDemo, backgroundCapable, onMarkStop, onFinish }: RecordingScreenProps) {
+export function RecordingScreen({ recording, error, isDemo, backgroundCapable, suggestion, onMarkStop, onDismissSuggestion, onFinish }: RecordingScreenProps) {
   const now = useNow();
   const { stops } = recording;
 
   return (
     <section className="sheet glass" aria-label="Recording">
       {error && <p className="alert">{error.message}</p>}
+
+      {suggestion && (
+        <div className="suggestion" role="status">
+          <Icon name="pin" />
+          <p>
+            <strong>You’ve been here {suggestion.minutes} min.</strong> Mark it as stop {stopLabel(stops.length)}?
+          </p>
+          <div className="suggestion__actions">
+            <button className="btn btn--sm" onClick={onDismissSuggestion}>
+              Not now
+            </button>
+            <button className="btn btn--sm btn--record" onClick={onMarkStop}>
+              Mark stop
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="stats">
         <Stat value={formatDistance(recording.distanceM)} label="Distance" />
@@ -73,7 +94,7 @@ export function RecordingScreen({ recording, error, isDemo, backgroundCapable, o
 
       <p className="note">
         {isDemo
-          ? 'Demo: replaying a walk through Nairobi CBD. Stops B, C and D are marked for you.'
+          ? 'Demo: replaying a walk through Nairobi CBD. Some stops are marked for you, and it pauses at one corner to show stop suggestions.'
           : backgroundCapable
             ? 'Recording continues with the screen locked. You’ll see a Trailback notification while it runs.'
             : 'Keep the screen on. Phones pause location for web apps when locked.'}

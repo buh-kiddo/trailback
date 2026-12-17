@@ -65,3 +65,16 @@ describe('stopLabel', () => {
     assert.equal(stopLabel(26), 'A2');
   });
 });
+
+describe('stop details', () => {
+  it('keeps a note and photo with the stop, trimmed, and omits empty ones', () => {
+    let rec = addFix(startRecording(0), fix(0, 0)).recording;
+    rec = addFix(rec, fix(50, 30)).recording;
+    rec = markStop(rec, { name: 'Gate', note: '  blue gate after the kiosk ', photoId: 'p1' }, 30_000);
+    assert.deepEqual([rec.stops[1]?.name, rec.stops[1]?.note, rec.stops[1]?.photoId], ['Gate', 'blue gate after the kiosk', 'p1']);
+    rec = addFix(rec, fix(100, 60)).recording;
+    rec = markStop(rec, { note: '   ' }, 60_000);
+    assert.equal('note' in rec.stops[2]!, false);
+    assert.equal(rec.stops[2]?.name, 'C');
+  });
+});

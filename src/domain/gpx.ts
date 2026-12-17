@@ -6,7 +6,10 @@ const escapeXml = (s: string) =>
 /** Serialises a trip as GPX 1.1, readable by Google Earth, Strava, OsmAnd and most GPS tools. */
 export function tripToGpx(trip: Trip): string {
   const waypoints = trip.stops
-    .map((s) => `  <wpt lat="${s.lat}" lon="${s.lng}"><name>${escapeXml(`${s.label}: ${s.name}`)}</name></wpt>`)
+    .map((s) => {
+      const desc = s.note ? `<desc>${escapeXml(s.note)}</desc>` : '';
+      return `  <wpt lat="${s.lat}" lon="${s.lng}"><name>${escapeXml(`${s.label}: ${s.name}`)}</name>${desc}</wpt>`;
+    })
     .join('\n');
   const points = trip.points
     .map((p) => `      <trkpt lat="${p.lat}" lon="${p.lng}"><time>${new Date(p.t).toISOString()}</time></trkpt>`)

@@ -5,6 +5,10 @@ import { GpsBadge } from './components/GpsBadge.tsx';
 import { Brand } from './components/Brand.tsx';
 import { Icon } from './components/Icon.tsx';
 import { Dock } from './components/Dock.tsx';
+import { StopEditor } from './components/StopEditor.tsx';
+import { StopsList } from './components/StopsList.tsx';
+import { deletePhotos } from './services/storage/photoStore.ts';
+import { stopLabel } from './domain/recorder.ts';
 import { HomeScreen } from './screens/HomeScreen.tsx';
 import { RecordingPill, RecordingScreen } from './screens/RecordingScreen.tsx';
 import { NavBanner, ReturnScreen } from './screens/ReturnScreen.tsx';
@@ -16,7 +20,7 @@ import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
 import { tripToGpx } from './domain/gpx.ts';
 import { formatDistance } from './domain/format.ts';
-import { tripPath, type LatLng, type Stop, type Trip, type TravelMode } from './domain/types.ts';
+import { tripPath, type LatLng, type Stop, type StopDetails, type Trip, type TravelMode } from './domain/types.ts';
 import { inferTravelMode, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
 import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
 import { openAppSettings } from './services/location/nativeLocationSource.ts';
@@ -50,6 +54,12 @@ export function App() {
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [returnTrip, setReturnTrip] = useState<Trip | null>(null);
+  /** The stop editor: for a new stop while recording, or an existing stop of a saved trip. */
+  const [stopEditor, setStopEditor] = useState<
+    { kind: 'new'; message?: string } | { kind: 'edit'; tripId: string; stop: Stop } | null
+  >(null);
+  /** Saved trip whose stops list is open. */
+  const [stopsListTripId, setStopsListTripId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const recorder = useRecording(repo);
@@ -238,18 +248,35 @@ export function App() {
   };
 
   const askStopName = () => {
-    const next = recorder.recording?.stops.length ?? 0;
-    const label = String.fromCharCode(65 + (next % 26));
-    setDialog({
-      title: `Mark stop ${label}`,
-      message: 'Name it so you recognise it on the way back.',
-      input: { label: 'Stop name', initialValue: label },
-      actions: [
-        { label: 'Cancel' },
-        { label: 'Save stop', tone: 'primary', onSelect: (name) => recorder.addStop(name) && notify(`Stop ${label} saved`) },
-      ],
-    });
+    const minutes = recorder.suggestion?.minutes;
+    setStopEditor({ kind: 'new', message: minutes ? `You’ve been here ${minutes} minutes.` : undefined });
   };
+
+  const saveNewStop = (details: StopDetails) => {
+    const label = stopLabel(recorder.recording?.stops.length ?? 0);
+    setStopEditor(null);
+    if (recorder.addStop(details)) notify(`Stop ${label} saved`);
+    else notify('Waiting for GPS before a stop can be marked');
+  };
+
+  /** Saves edits to a stop of a saved trip, removing a photo that was replaced or removed. */
+  const saveEditedStop = (tripId: string, stop: Stop, details: StopDetails) => {
+    setStopEditor(null);
+    const trip = repo.list().find((t) => t.id === tripId);
+    if (!trip) return;
+    const updated: Stop = { ...stop, name: details.name || stop.label, note: details.note, photoId: details.photoId };
+    if (!updated.note) delete updated.note;
+    if (!updated.photoId) delete updated.photoId;
+    guarded(() => {
+      repo.save({ ...trip, stops: trip.stops.map((s) => (s.id === stop.id ? updated : s)) });
+      refreshTrips();
+      notify(`Stop ${stop.label} updated`);
+    });
+    if (stop.photoId && stop.photoId !== details.photoId) void deletePhotos([stop.photoId]).catch(() => undefined);
+  };
+
+  /** Photos belonging to stops, for clean-up when their trip goes. */
+  const photoIdsOf = (stops: readonly Stop[]) => stops.flatMap((s) => (s.photoId ? [s.photoId] : []));
 
   const askFinish = () => {
     if ((recorder.recording?.points.length ?? 0) < 2) {
@@ -257,7 +284,15 @@ export function App() {
         title: 'Nothing recorded yet',
         message: 'There are no usable GPS points yet. Keep going, or discard this recording?',
         actions: [
-          { label: 'Discard', tone: 'danger', onSelect: () => { recorder.discard(); setMode('home'); } },
+          {
+            label: 'Discard',
+            tone: 'danger',
+            onSelect: () => {
+              void deletePhotos(photoIdsOf(recorder.recording?.stops ?? [])).catch(() => undefined);
+              recorder.discard();
+              setMode('home');
+            },
+          },
           { label: 'Keep going', tone: 'primary' },
         ],
       });
@@ -333,6 +368,7 @@ export function App() {
       actions: [
         ...(working ? [] : [roadAction, { label: `Travel mode: ${TRAVEL_MODE_LABEL[mode]}`, onSelect: () => askTravelMode(trip) }]),
         ...(working ? [] : [{ label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', onSelect: () => void saveMapOffline(trip) }]),
+        { label: 'Stops, notes & photos', onSelect: () => setStopsListTripId(trip.id) },
         { label: 'Rename', onSelect: () => askRename(trip) },
         { label: 'Export GPX file', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
         { label: 'Delete trip', tone: 'danger', onSelect: () => confirmDelete(trip) },
@@ -385,6 +421,7 @@ export function App() {
           onSelect: () =>
             guarded(() => {
               repo.remove(trip.id);
+              void deletePhotos(photoIdsOf(trip.stops)).catch(() => undefined);
               forgetOfflineRecord(trip.id);
               setOfflineIds(new Set(Object.keys(offlineRecords())));
               refreshTrips();
@@ -397,7 +434,8 @@ export function App() {
   const openBackup = () =>
     setDialog({
       title: 'Backup / restore',
-      message: 'Trips are stored on this phone only. Save a backup file to keep them safe or move them to another phone.',
+      message:
+        'Trips are stored on this phone only. Save a backup file to keep them safe or move them to another phone. The backup includes stop notes but not photos.',
       actions: [
         { label: 'Close' },
         {
@@ -431,6 +469,7 @@ export function App() {
   /* ---------- map data ---------- */
 
   const selectedTrip = trips.find((t) => t.id === selectedId) ?? null;
+  const stopsListTrip = stopsListTripId ? trips.find((t) => t.id === stopsListTripId) : undefined;
   const pinsFor = (stops: readonly Stop[]): MapPin[] =>
     stops.map((s, i) => ({ key: s.id, label: s.label, title: s.name, position: s, variant: i === 0 ? 'destination' : 'stop' }));
 
@@ -513,7 +552,9 @@ export function App() {
             error={recorder.error}
             isDemo={isDemo}
             backgroundCapable={isNativeApp()}
+            suggestion={recorder.suggestion}
             onMarkStop={askStopName}
+            onDismissSuggestion={recorder.dismissSuggestion}
             onFinish={askFinish}
           />
         )}
@@ -532,6 +573,36 @@ export function App() {
         )}
       </Dock>
 
+      {stopsListTrip && !stopEditor && (
+        <StopsList
+          tripName={stopsListTrip.name}
+          stops={stopsListTrip.stops}
+          onEdit={(stop) => setStopEditor({ kind: 'edit', tripId: stopsListTrip.id, stop })}
+          onClose={() => setStopsListTripId(null)}
+        />
+      )}
+      {stopEditor?.kind === 'new' && (
+        <StopEditor
+          title="Mark this stop"
+          label={stopLabel(recorder.recording?.stops.length ?? 0)}
+          message={stopEditor.message}
+          initial={{}}
+          onSave={saveNewStop}
+          onCancel={() => setStopEditor(null)}
+          onError={notify}
+        />
+      )}
+      {stopEditor?.kind === 'edit' && (
+        <StopEditor
+          title="Edit stop"
+          label={stopEditor.stop.label}
+          initial={stopEditor.stop}
+          saveLabel="Save"
+          onSave={(details) => saveEditedStop(stopEditor.tripId, stopEditor.stop, details)}
+          onCancel={() => setStopEditor(null)}
+          onError={notify}
+        />
+      )}
       {dialog && <Dialog key={dialog.title} spec={dialog} onClose={closeDialog} />}
       {toast && (
         <div className="toast" role="status">

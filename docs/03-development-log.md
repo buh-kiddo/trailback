@@ -176,3 +176,23 @@ Picked improvement #2 next because it strengthens the three v0.3 features: clean
    - 64 unit tests pass.
    - In the phone-sized browser, dragging the home panel moved it down 239 px and a tap restored it exactly.
    - During the simulated way back, the requested vibrations were `[70]`, `[220,150,220]` (left turn), `[50]` (passing a stop), repeated for the second turn, then `[100,80,100,80,400]` (arrival). No errors.
+
+## 17 December 2026: v0.6 automatic stops, notes and photos
+
+1. **Pause detection** (`domain/stopDetector.ts`, tested): staying within 35 m for 3 minutes suggests a stop. It ignores places within 60 m of a marked stop, and needs 80 m of movement before suggesting again. Tests cover a real pause with GPS wobble, slow walking (no suggestion), an existing stop nearby, and two separate pauses. The demo walk gained a 3½-minute pause at a corner so the feature can be shown.
+2. **Stop model:** optional `note` and `photoId` on `Stop`. `markStop` accepts details and trims or omits empty notes. Notes flow into the way back (`RouteStop`) and into GPX `<desc>`.
+3. **Photos** (`services/storage/photoStore.ts`): resized to 1280 px JPEG and kept in IndexedDB ([ADR 0011](decisions/0011-photos-in-indexeddb.md)). `usePhotoUrl` shows them and releases memory afterwards.
+4. **UI:**
+   - `StopEditor` (name, note, camera/gallery photo with change/remove), used for new stops and suggestions.
+   - `StopsList` in the trip menu, for editing stops later.
+   - A suggestion card with vibration while recording.
+   - A next-stop card with photo and note on the way back.
+5. **Bug avoided in review:** the editor's focus effect depended on a callback that changes on every GPS update, which would have pulled the cursor back to the name field every second while typing. It now keeps the latest callback in a ref, so effects run once.
+6. **Checked:**
+   - 69 unit tests pass.
+   - The phone-sized browser ran the whole flow with no errors:
+     - The demo pause raised "You've been here 3 min. Mark it as stop C?".
+     - The stop was saved with name, note and an attached photo, and typing survived live GPS updates.
+     - Labels became A–E.
+     - A note was added to stop B from the trip menu.
+     - On the way back, the next-stop card showed the photo and note for "Kiosk corner".

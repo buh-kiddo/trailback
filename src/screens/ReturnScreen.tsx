@@ -1,9 +1,10 @@
 import { Icon, turnIconName, type IconName } from '../components/Icon.tsx';
 import { Stat } from '../components/Stat.tsx';
+import { StopThumb } from '../components/StopsList.tsx';
 import { compassName } from '../domain/geo.ts';
 import { formatDistance, formatDuration } from '../domain/format.ts';
 import { GUIDANCE, type Progress } from '../domain/guidance.ts';
-import type { ReturnRoute } from '../domain/returnRoute.ts';
+import type { ReturnRoute, RouteStop } from '../domain/returnRoute.ts';
 import type { LocationError } from '../services/location/LocationSource.ts';
 
 interface BannerContent {
@@ -169,7 +170,26 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn,
         </div>
       </div>
 
+      <NextStopCard stop={nextStop ?? home} isDestination={!nextStop} />
+
       {isDemo && <p className="note">Demo: simulating the walk back along the recorded path.</p>}
     </section>
+  );
+}
+
+/** The next place to look out for, with the photo and note saved when it was marked. */
+function NextStopCard({ stop, isDestination }: { stop: RouteStop; isDestination: boolean }) {
+  if (!stop.note && !stop.photoId) return null;
+  return (
+    <div className="next-stop">
+      <StopThumb stop={stop} start={isDestination} size={64} />
+      <div>
+        <strong>
+          {isDestination ? 'Destination' : 'Next stop'} {stop.label}
+          {stop.name !== stop.label && ` · ${stop.name}`}
+        </strong>
+        {stop.note && <span>{stop.note}</span>}
+      </div>
+    </div>
   );
 }

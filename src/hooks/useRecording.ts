@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addFix, finishRecording, markStop, startRecording, type Recording } from '../domain/recorder.ts';
 import { createSmoother } from '../domain/smoothing.ts';
-import type { Fix, Trip } from '../domain/types.ts';
+import { createStopDetector, type DwellSuggestion } from '../domain/stopDetector.ts';
+import type { Fix, StopDetails, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
 import { buzz, requestWakeLock } from '../services/device.ts';
@@ -34,6 +35,8 @@ export function useRecording(repo: TripRepository) {
   const [recording, setRecording] = useState<Recording | null>(null);
   const [lastFix, setLastFix] = useState<Fix | null>(null);
   const [error, setError] = useState<LocationError | null>(null);
+  /** "You've been here 3 minutes: mark it as a stop?" */
+  const [suggestion, setSuggestion] = useState<DwellSuggestion | null>(null);
   const recordingRef = useRef<Recording | null>(null);
   const stopSourceRef = useRef<(() => void) | null>(null);
   const releaseWakeLockRef = useRef<(() => void) | null>(null);
@@ -60,6 +63,8 @@ export function useRecording(repo: TripRepository) {
       setLastFix(null);
       let fixCount = 0;
       const smoother = createSmoother();
+      const detector = createStopDetector();
+      setSuggestion(null);
 
       stopSourceRef.current = source.start({
         onFix: (raw) => {
@@ -71,6 +76,11 @@ export function useRecording(repo: TripRepository) {
           const current = recordingRef.current;
           if (!fix || !current) return; // a GPS glitch, or not recording
           setLastFix(fix);
+          const dwell = detector.next(fix, current.stops);
+          if (dwell) {
+            setSuggestion(dwell);
+            buzz(120);
+          }
           const result = addFix(current, fix);
           let next = result.recording;
           if (options.autoStopAtFix?.includes(fixIndex)) next = markStop(next, undefined, fix.timestamp);
@@ -96,15 +106,18 @@ export function useRecording(repo: TripRepository) {
 
   /** Marks where the user is now as a stop. Returns false if there is no GPS point yet. */
   const addStop = useCallback(
-    (name?: string): boolean => {
+    (details?: StopDetails): boolean => {
       const current = recordingRef.current;
       if (!current || current.points.length === 0) return false;
-      update(markStop(current, name, Date.now()));
+      update(markStop(current, details, Date.now()));
+      setSuggestion(null);
       buzz();
       return true;
     },
     [update],
   );
+
+  const dismissSuggestion = useCallback(() => setSuggestion(null), []);
 
   /** Stops recording and saves the trip. Throws if fewer than two points were recorded. */
   const finish = useCallback(
@@ -115,6 +128,7 @@ export function useRecording(repo: TripRepository) {
       repo.save(trip);
       repo.clearDraft();
       teardown();
+      setSuggestion(null);
       update(null);
       return trip;
     },
@@ -123,9 +137,10 @@ export function useRecording(repo: TripRepository) {
 
   const discard = useCallback(() => {
     teardown();
+    setSuggestion(null);
     repo.clearDraft();
     update(null);
   }, [repo, teardown, update]);
 
-  return { recording, lastFix, error, start, addStop, finish, discard };
+  return { recording, lastFix, error, suggestion, start, addStop, dismissSuggestion, finish, discard };
 }
