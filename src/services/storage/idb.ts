@@ -5,12 +5,13 @@
  * - 1 (v0.6): `photos` — stop photos, keyed by photo id.
  * - 2 (v0.7): `trips` — saved trips, keyed by trip id; `state` — the
  *   in-progress recording draft under the key "draft".
+ * - 3 (v0.12): `logs` — field-test logs (raw GPS readings and events), keyed by trip id.
  */
 
 const DB_NAME = 'trailback';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
-export const STORES = { photos: 'photos', trips: 'trips', state: 'state' } as const;
+export const STORES = { photos: 'photos', trips: 'trips', state: 'state', logs: 'logs' } as const;
 export type StoreName = (typeof STORES)[keyof typeof STORES];
 
 let dbPromise: Promise<IDBDatabase> | null = null;

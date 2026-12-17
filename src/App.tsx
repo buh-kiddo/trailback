@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapView, type MapPin } from './components/MapView.tsx';
+import { MapView } from './components/MapView.tsx';
+import { pinsFor } from './app/mapLayers.ts';
+import { BATTERY_TIP_KEY, COMPASS_KEY, readFlag, writeFlag } from './app/preferences.ts';
+import { useTripServices } from './app/useTripServices.ts';
+import { useFieldLogs } from './app/useFieldLogs.ts';
+import { useIncomingTrips } from './app/useIncomingTrips.ts';
 import { Dialog, type DialogAction, type DialogSpec } from './components/Dialog.tsx';
 import { GpsBadge } from './components/GpsBadge.tsx';
 import { Brand } from './components/Brand.tsx';
@@ -21,29 +26,19 @@ import { requestCompassPermission } from './services/compass.ts';
 import { currentTheme, onThemeChange, setThemeChoice, THEME_LABEL, themeChoice, type ThemeChoice } from './services/theme.ts';
 import { buildRoute, usesWayBack, type RouteDirection } from './domain/returnRoute.ts';
 import { isOutdatedWayBack, needsLegalReturn } from './domain/legalReturn.ts';
-import { splitAtGaps } from './domain/gaps.ts';
-import { cleanPath, type EditResult } from './domain/tripEdit.ts';
-import { planWayBack } from './services/matching/osrmRouter.ts';
+import { type EditResult } from './domain/tripEdit.ts';
 import { resample } from './domain/route.ts';
 import { jitter, sampleTrack } from './domain/sampleRoute.ts';
 import { gpxToTrip, tripToGpx } from './domain/gpx.ts';
-import { tripFromSharedPayload } from './domain/sharedTrip.ts';
 import { shareLink, shareLinkFor } from './services/share.ts';
-import { sharedDataIn, unpackSharedData } from './services/shareLink.ts';
 import { formatDateTime, formatDistance } from './domain/format.ts';
-import { tripPath, type LatLng, type Stop, type StopDetails, type Trip, type TravelMode } from './domain/types.ts';
+import { tripPath, type LatLng, type Stop, type StopDetails, type Trip } from './domain/types.ts';
 import { inferTravelMode, pathLength, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
 import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
 import { openAppSettings } from './services/location/nativeLocationSource.ts';
 import { isNativeApp } from './services/platform.ts';
-import { MatchingError, MATCH_PROVIDER, snapToRoads } from './services/matching/osrmMatcher.ts';
-import {
-  clearOfflineMaps,
-  forgetOfflineRecord,
-  offlineRecords,
-  offlineSupported,
-  saveRouteOffline,
-} from './services/maps/offlineMaps.ts';
+import { MATCH_PROVIDER } from './services/matching/osrmMatcher.ts';
+import { clearOfflineMaps, forgetOfflineRecord, offlineRecords } from './services/maps/offlineMaps.ts';
 import { createSimulatedLocationSource } from './services/location/simulatedLocationSource.ts';
 import { locationHelp } from './services/location/locationHelp.ts';
 import type { LocationError } from './services/location/LocationSource.ts';
@@ -56,11 +51,6 @@ type Mode = 'home' | 'recording' | 'returning';
 const PANEL_PEEK: Record<Mode, number> = { home: 200, recording: 120, returning: 100 };
 
 /** `repo` is opened before the first render (see main.tsx), so trips are ready at once. */
-/** Same line, point for point (trips are re-read from storage, so not the same object). */
-function samePath(a: readonly LatLng[], b: readonly LatLng[]): boolean {
-  return a.length === b.length && a.every((p, i) => p.lat === b[i]!.lat && p.lng === b[i]!.lng);
-}
-
 export function App({ repo }: { repo: TripRepository }) {
   const [trips, setTrips] = useState<Trip[]>(() => repo.list());
   const [selectedId, setSelectedId] = useState<string | null>(() => repo.list()[0]?.id ?? null);
@@ -89,11 +79,13 @@ export function App({ repo }: { repo: TripRepository }) {
   const recorder = useRecording(repo);
   const nav = useReturnNavigation();
   const preview = useLocationPreview(previewLocationSource);
-  /** Background work per trip id ("Snapping to roads…", "Saving map… 40%"). */
-  const [busy, setBusy] = useState<Record<string, string>>({});
-  const [offlineIds, setOfflineIds] = useState<Set<string>>(() => new Set(Object.keys(offlineRecords())));
+  /** While choosing the way back: both routes on the map. */
+  const [wayBackPreview, setWayBackPreview] = useState<{ tripId: string; same: LatLng[]; shortest: LatLng[] } | null>(null);
 
-  const closeDialog = useCallback(() => setDialog(null), []);
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    setWayBackPreview(null); // the map goes back to the trip when a way-back choice is dismissed
+  }, []);
   const notify = useCallback((message: string) => setToast(message), []);
   useEffect(() => {
     if (!toast) return;
@@ -117,6 +109,8 @@ export function App({ repo }: { repo: TripRepository }) {
     },
     [notify],
   );
+  const { loggedIds, exportFieldLog, forgetLog } = useFieldLogs(repo, notify, trips, nav.logsSaved + recorder.logsSaved);
+  const { busy, offlineIds, setOfflineIds, planTripWayBack, snapTrip, saveMapOffline } = useTripServices({ repo, guarded, notify, refreshTrips });
 
   /** Explains how to switch location on, for errors the user has to fix themselves. */
   const showLocationHelp = useCallback((error: LocationError) => {
@@ -132,109 +126,24 @@ export function App({ repo }: { repo: TripRepository }) {
     });
   }, []);
 
-  const setBusyFor = useCallback((tripId: string, label: string | null) => {
-    setBusy((current) => {
-      const next = { ...current };
-      if (label) next[tripId] = label;
-      else delete next[tripId];
-      return next;
-    });
-  }, []);
-
-  /**
-   * Plans the legal way back by road for Drive and Ride (domain/legalReturn.ts) and saves it with
-   * the trip. Quiet: without signal the way back simply retraces the line, and it can be planned later.
-   */
-  const planTripWayBack = useCallback(
-    async (tripId: string) => {
-      const trip = repo.list().find((t) => t.id === tripId);
-      const mode = trip ? (trip.travelMode ?? inferTravelMode(trip.points)) : 'walk';
-      if (!trip || !needsLegalReturn(mode)) return;
-      setBusyFor(trip.id, 'Planning the way back by road…');
-      try {
-        // Checkpoints only on stretches the phone recorded, not across GPS gaps.
-        const recorded = splitAtGaps(trip.points).filter((run) => run.length >= 2);
-        const wayBack = await planWayBack(cleanPath(tripPath(trip)), mode, recorded);
-        const latest = repo.list().find((t) => t.id === tripId);
-        // Edited (trimmed, cut, snapped again) while planning: this plan is for the old line.
-        // The edit starts its own planning.
-        const unchanged = latest && samePath(tripPath(latest), tripPath(trip));
-        if (wayBack && latest && unchanged) {
-          guarded(() => repo.save({ ...latest, wayBack }));
-          refreshTrips();
-        }
-      } catch {
-        /* offline: the way back retraces the line until it can be planned */
-      } finally {
-        setBusyFor(tripId, null);
-      }
-    },
-    [repo, guarded, refreshTrips, setBusyFor],
-  );
-
-  /** Snaps a trip's track to roads/paths and saves the result. `quiet` hides failures (used right after saving). */
-  const snapTrip = useCallback(
-    async (trip: Trip, quiet = false, mode: TravelMode = trip.travelMode ?? inferTravelMode(trip.points)) => {
-      setBusyFor(trip.id, 'Snapping to roads…');
-      try {
-        const matched = await snapToRoads(trip.points, mode, {
-          onProgress: (done, total) => total > 1 && setBusyFor(trip.id, `Snapping to roads… ${Math.round((done / total) * 100)}%`),
-        });
-        const latest = repo.list().find((t) => t.id === trip.id);
-        if (!latest) return;
-        guarded(() => repo.save({ ...latest, travelMode: mode, matched, useRawPath: false }));
-        refreshTrips();
-        const gaps = matched.filledGaps ? ` · ${matched.filledGaps} GPS ${matched.filledGaps === 1 ? 'gap' : 'gaps'} filled by road` : '';
-        notify(`${matched.coverage < 0.99 ? `Snapped ${Math.round(matched.coverage * 100)}% of the trip to roads` : 'Snapped to roads'}${gaps}`);
-        void planTripWayBack(trip.id);
-      } catch (e) {
-        const latest = repo.list().find((t) => t.id === trip.id);
-        if (latest && latest.travelMode !== mode) guarded(() => repo.save({ ...latest, travelMode: mode }));
-        refreshTrips();
-        // Matching failed, but a way back by road may still be possible (not when offline).
-        if (!(e instanceof MatchingError && e.reason === 'offline')) void planTripWayBack(trip.id);
-        if (!quiet) notify(e instanceof MatchingError ? e.message : 'Could not snap this trip to roads.');
-      } finally {
-        setBusyFor(trip.id, null);
-      }
-    },
-    [repo, guarded, notify, refreshTrips, setBusyFor, planTripWayBack],
-  );
-
-  const saveMapOffline = async (trip: Trip) => {
-    if (!offlineSupported()) {
-      notify('This browser cannot store maps for offline use.');
-      return;
-    }
-    setBusyFor(trip.id, 'Saving map… 0%');
-    try {
-      // Cover both the outbound line and the way back by road (they can be on different roads).
-      const record = await saveRouteOffline(trip.id, [...tripPath(trip), ...(trip.wayBack?.path ?? [])], ({ done, total }) =>
-        setBusyFor(trip.id, `Saving map… ${Math.round((done / total) * 100)}%`),
-      );
-      setOfflineIds(new Set(Object.keys(offlineRecords())));
-      notify(`Map saved for offline use (${(record.bytes / 1_048_576).toFixed(1)} MB)`);
-    } catch (e) {
-      // A TypeError from fetch means no connection; anything else carries its own explanation.
-      notify(
-        e instanceof TypeError || !(e instanceof Error)
-          ? 'Could not download the map. Check your connection and try again.'
-          : e.message,
-      );
-    } finally {
-      setBusyFor(trip.id, null);
-    }
-  };
-
   const turnOnGps = () => {
     setFollow(true);
     preview.start(showLocationHelp);
   };
 
   // A blocked permission while recording or navigating gets the same help.
+  // Each kind of problem is explained once per recording or guidance: GPS drops out
+  // briefly in underpasses and between buildings, and a dialog every second would
+  // cover the directions. The banner and GPS badge still show the problem.
   const liveError = recorder.error ?? nav.error;
+  const explained = useRef(new Set<string>());
   useEffect(() => {
-    if (liveError) showLocationHelp(liveError);
+    if (mode === 'home') explained.current.clear();
+  }, [mode]);
+  useEffect(() => {
+    if (!liveError || explained.current.has(liveError.kind)) return;
+    explained.current.add(liveError.kind);
+    showLocationHelp(liveError);
   }, [liveError, showLocationHelp]);
 
 
@@ -329,7 +238,10 @@ export function App({ repo }: { repo: TripRepository }) {
           title: 'Recording paused while the screen was off',
           message:
             'Phones stop GPS for websites when the screen is off or you switch app, so part of this trip was not recorded. ' +
-            'When you save, Trailback fills the gap with the road route. To record with the screen off, use the Trailback Android app.',
+            'When you save, Trailback fills the gap with the road route. ' +
+            (/iPhone|iPad/.test(navigator.userAgent)
+              ? 'Keep Trailback open while recording, with Auto-Lock set to Never (Settings → Display & Brightness); set it back afterwards.'
+              : 'To record with the screen off, use the Trailback Android app.'),
           actions: [{ label: 'OK', tone: 'primary' }],
         });
       }
@@ -436,17 +348,60 @@ export function App({ repo }: { repo: TripRepository }) {
    */
   const askTakeBack = (trip: Trip, direction: RouteDirection = trip.receivedAt ? 'forward' : 'back') => {
     setSelectedId(trip.id);
+    const forward = direction === 'forward';
+    // By car or bike with two ways back planned: let the user compare and pick first.
+    if (!forward && usesWayBack(trip) && trip.wayBack?.shortest) {
+      askWhichWayBack(trip);
+      return;
+    }
+    confirmTakeBack(trip, direction);
+  };
+
+  /** "Same roads 29.9 km or Shortest 27.1 km?", with both shown on the map. */
+  const askWhichWayBack = (trip: Trip) => {
+    const wayBack = trip.wayBack!;
+    const shortest = wayBack.shortest!;
+    const sameM = pathLength(wayBack.path);
+    const shortM = pathLength(shortest.path);
+    setWayBackPreview({ tripId: trip.id, same: wayBack.path, shortest: shortest.path });
+    const choose = (useShortest: boolean) => {
+      setWayBackPreview(null);
+      const chosen: Trip = { ...trip, wayBackShortest: useShortest };
+      if (!useShortest) delete chosen.wayBackShortest;
+      guarded(() => repo.save(chosen));
+      refreshTrips();
+      confirmTakeBack(chosen, 'back');
+    };
+    setDialog({
+      title: 'Which way back?',
+      seeThrough: true,
+      message:
+        `Same roads: ${formatDistance(sameM)}, back along the roads you used (purple on the map). ` +
+        `Shortest: ${formatDistance(shortM)}, ${formatDistance(sameM - shortM)} shorter, but partly on other roads (grey).`,
+      layout: 'list',
+      actions: [
+        { label: `Same roads · ${formatDistance(sameM)}`, icon: 'route', tone: trip.wayBackShortest ? undefined : 'primary', onSelect: () => choose(false) },
+        { label: `Shortest · ${formatDistance(shortM)}`, icon: 'road', tone: trip.wayBackShortest ? 'primary' : undefined, onSelect: () => choose(true) },
+        { label: 'Cancel', tone: 'quiet', groupStart: true },
+      ],
+    });
+  };
+
+  const confirmTakeBack = (trip: Trip, direction: RouteDirection) => {
     const first = trip.stops[0]?.name ?? 'the start';
     const last = trip.stops[trip.stops.length - 1]?.name ?? 'the end';
     const forward = direction === 'forward';
+    const shortest = usesWayBack(trip) && trip.wayBackShortest && trip.wayBack?.shortest;
     setDialog({
       title: forward ? 'Follow this trip' : 'Take me back',
       message:
         (forward
           ? `Follow “${trip.name}” from ${first} to ${last}, the way it was recorded (${formatDistance(trip.distanceM)}). Start at ${first}.`
-          : usesWayBack(trip)
-            ? `Back from ${last} to ${first} by road (${formatDistance(pathLength(trip.wayBack!.path))}), keeping to the roads you used, on the correct side for one-way streets and divided roads.`
-            : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`) +
+          : shortest
+            ? `Back from ${last} to ${first} by the shortest road route (${formatDistance(pathLength(shortest.path))}), on the correct side for one-way streets and divided roads.`
+            : usesWayBack(trip)
+              ? `Back from ${last} to ${first} by road (${formatDistance(pathLength(trip.wayBack!.path))}), keeping to the roads you used, on the correct side for one-way streets and divided roads.`
+              : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`) +
         ` Directions are set for ${TRAVEL_MODE_LABEL[trip.travelMode ?? inferTravelMode(trip.points)].toLowerCase()}; change it in the trip menu.`,
       actions: [
         { label: 'Cancel' },
@@ -512,6 +467,9 @@ export function App({ repo }: { repo: TripRepository }) {
               { label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', icon: 'map', onSelect: () => void saveMapOffline(trip) } satisfies DialogAction,
             ]),
         { label: 'Export GPX file', icon: 'file', groupStart: true, onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
+        ...(loggedIds.has(trip.id)
+          ? [{ label: 'Export field-test log', icon: 'file', onSelect: () => void exportFieldLog(trip) } satisfies DialogAction]
+          : []),
         { label: 'Delete trip', icon: 'trash', tone: 'danger', onSelect: () => confirmDelete(trip) },
         { label: 'Close', tone: 'quiet', groupStart: true },
       ],
@@ -549,34 +507,7 @@ export function App({ repo }: { repo: TripRepository }) {
   };
 
   /** A trip that arrived by link, waiting to be offered once nothing else is on screen. */
-  const [incoming, setIncoming] = useState<Trip | null>(null);
-
-  /** Reads a share link (or a message containing one) and offers the trip. */
-  const receiveShared = useCallback(
-    async (text: string) => {
-      const data = sharedDataIn(text);
-      if (!data) return false;
-      try {
-        setIncoming(tripFromSharedPayload(await unpackSharedData(data), newId(), Date.now()));
-      } catch (e) {
-        notify(e instanceof Error ? e.message : 'That link could not be read.');
-      }
-      return true;
-    },
-    [notify],
-  );
-
-  // Opened from a share link: read the trip, then take it out of the address bar so a reload doesn't offer it again.
-  useEffect(() => {
-    const check = () => {
-      if (!sharedDataIn(location.hash)) return;
-      void receiveShared(location.hash);
-      history.replaceState(null, '', location.pathname + location.search);
-    };
-    check();
-    window.addEventListener('hashchange', check);
-    return () => window.removeEventListener('hashchange', check);
-  }, [receiveShared]);
+  const { incoming, setIncoming, receiveShared } = useIncomingTrips(notify);
 
   useEffect(() => {
     if (!incoming || dialog || mode !== 'home') return;
@@ -604,7 +535,7 @@ export function App({ repo }: { repo: TripRepository }) {
         },
       ],
     });
-  }, [incoming, dialog, mode, guarded, repo, refreshTrips, notify]);
+  }, [incoming, dialog, mode, guarded, repo, refreshTrips, notify, setIncoming, snapTrip]);
 
   const askPasteLink = () =>
     setDialog({
@@ -686,6 +617,7 @@ export function App({ repo }: { repo: TripRepository }) {
             guarded(() => {
               repo.remove(trip.id);
               void deletePhotos(photoIdsOf(trip.stops)).catch(() => undefined);
+              forgetLog(trip.id);
               forgetOfflineRecord(trip.id);
               setOfflineIds(new Set(Object.keys(offlineRecords())));
               refreshTrips();
@@ -771,12 +703,6 @@ export function App({ repo }: { repo: TripRepository }) {
   const selectedTrip = trips.find((t) => t.id === selectedId) ?? null;
   const stopsListTrip = stopsListTripId ? trips.find((t) => t.id === stopsListTripId) : undefined;
   const editTrip = editTripId ? trips.find((t) => t.id === editTripId) : undefined;
-  /** Map pins; the stop you are heading for is green (A on the way back, the last stop when following forward). */
-  const pinsFor = (stops: readonly Stop[], destination: 'first' | 'last' = 'first'): MapPin[] => {
-    const target = destination === 'first' ? 0 : stops.length - 1;
-    return stops.map((s, i) => ({ key: s.id, label: s.label, title: s.name, position: s, variant: i === target ? 'destination' : 'stop' }));
-  };
-
   const map = useMemo(() => {
     if (editPreview && selectedTrip) {
       // Editing: the kept part in red over the original in grey.
@@ -790,9 +716,13 @@ export function App({ repo }: { repo: TripRepository }) {
       const walked: LatLng[] = p ? [...nav.route.path.slice(0, p.segmentIndex + 1), p.snapped] : [];
       return { route: nav.route.path, walked, pins: pinsFor(returnTrip.stops, nav.route.direction === 'forward' ? 'last' : 'first'), fitKey: `return-${returnTrip.id}` };
     }
+    if (wayBackPreview && selectedTrip?.id === wayBackPreview.tripId) {
+      // Choosing the way back: same roads in purple over the shortest in grey.
+      return { route: wayBackPreview.same, walked: wayBackPreview.shortest, pins: pinsFor(selectedTrip.stops), fitKey: `choose-${selectedTrip.id}` };
+    }
     if (selectedTrip) return { track: tripPath(selectedTrip), pins: pinsFor(selectedTrip.stops), fitKey: `trip-${selectedTrip.id}` };
     return { fitKey: undefined };
-  }, [mode, recorder.recording, nav.route, nav.progress, returnTrip, selectedTrip, editPreview]);
+  }, [mode, recorder.recording, nav.route, nav.progress, returnTrip, selectedTrip, editPreview, wayBackPreview]);
 
   const activeFix =
     mode === 'recording' ? recorder.lastFix : mode === 'returning' ? nav.lastFix : preview.active ? preview.fix : null;
@@ -831,13 +761,13 @@ export function App({ repo }: { repo: TripRepository }) {
 
   return (
     <div className="app">
-      <MapView {...map} me={me} bearing={mapBearing} rejoin={rejoin} follow={follow} onUserPan={() => setFollow(false)} bottomInset={editTrip ? Math.round(window.innerHeight * 0.58) : mode === 'home' ? 360 : 260} />
+      <MapView {...map} me={me} bearing={mapBearing} rejoin={rejoin} follow={follow} onUserPan={() => setFollow(false)} bottomInset={editTrip ? Math.round(window.innerHeight * 0.58) : wayBackPreview ? Math.round(window.innerHeight * 0.66) : mode === 'home' ? 360 : 260} />
 
       <header className={`topbar${mode === 'returning' ? ' topbar--nav' : ''}`}>
         {mode === 'home' && <Brand />}
         {mode === 'recording' && recorder.recording && <RecordingPill startedAt={recorder.recording.startedAt} />}
         {mode === 'returning' && nav.route ? (
-          <NavBanner route={nav.route} progress={nav.progress} error={nav.error} mapBearing={mapBearing} />
+          <NavBanner route={nav.route} progress={nav.progress} error={nav.error} mapBearing={mapBearing} rerouting={nav.rerouting} />
         ) : (
           <GpsBadge
             fix={activeFix}
@@ -978,24 +908,4 @@ export function App({ repo }: { repo: TripRepository }) {
       />
     </div>
   );
-}
-
-const COMPASS_KEY = 'trailback.compass';
-const BATTERY_TIP_KEY = 'trailback.batteryTip';
-
-/** Reads an on/off setting; off by default. */
-function readFlag(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === 'on';
-  } catch {
-    return false;
-  }
-}
-
-function writeFlag(key: string, on: boolean) {
-  try {
-    localStorage.setItem(key, on ? 'on' : 'off');
-  } catch {
-    /* the setting just won't be remembered */
-  }
 }

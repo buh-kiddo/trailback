@@ -33,6 +33,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+        env:
+          # Your own routing server, if set as repository variables (docs/07-routing-server.md).
+          VITE_ROUTING_URL: ${{ vars.ROUTING_URL }}
+          VITE_ROUTING_NAME: ${{ vars.ROUTING_NAME }}
+          VITE_ROUTING_GAP_MS: ${{ vars.ROUTING_GAP_MS }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

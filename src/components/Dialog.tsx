@@ -22,6 +22,8 @@ export interface DialogSpec {
   actions: DialogAction[];
   /** 'list' stacks the actions full width, for menus with several choices. */
   layout?: 'row' | 'list';
+  /** Leave the map clear (no dimming or blur), when the dialog is about what the map shows. */
+  seeThrough?: boolean;
 }
 
 interface DialogProps {
@@ -60,7 +62,7 @@ export function Dialog({ spec, onClose }: DialogProps) {
   };
 
   return (
-    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`dialog-backdrop${spec.seeThrough ? ' dialog-backdrop--clear' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <form className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
         <h2 id={titleId}>{spec.title}</h2>
         {spec.message && <p>{spec.message}</p>}

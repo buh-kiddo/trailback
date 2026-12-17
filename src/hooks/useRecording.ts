@@ -8,6 +8,9 @@ import type { Fix, StopDetails, TravelMode, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
 import { buzz, newId, keepScreenOn } from '../services/device.ts';
+import { createSessionLogger, FIELD_LOG, type SessionLogger } from '../domain/fieldLog.ts';
+import { deleteFieldLog, saveFieldSession } from '../services/storage/fieldLogStore.ts';
+import { appDescription } from '../services/platform.ts';
 
 /** Save the draft every this many accepted points, so a crash loses little. */
 const DRAFT_EVERY_N_POINTS = 5;
@@ -30,9 +33,16 @@ export function useRecording(repo: TripRepository) {
   const [error, setError] = useState<LocationError | null>(null);
   /** "You've been here 3 minutes: mark it as a stop?" */
   const [suggestion, setSuggestion] = useState<DwellSuggestion | null>(null);
+  /** Counts field-test log saves when a recording is saved, so the trip menu can offer the export. */
+  const [logsSaved, setLogsSaved] = useState(0);
   const recordingRef = useRef<Recording | null>(null);
   const stopSourceRef = useRef<(() => void) | null>(null);
   const releaseWakeLockRef = useRef<(() => void) | null>(null);
+  /**
+   * The id the trip will be saved under, chosen at the start so the field-test
+   * log can be saved while recording, and its log.
+   */
+  const logRef = useRef<{ tripId: string; logger: SessionLogger } | null>(null);
 
   const update = useCallback((next: Recording | null) => {
     recordingRef.current = next;
@@ -52,6 +62,9 @@ export function useRecording(repo: TripRepository) {
     (source: LocationSource, options: StartRecordingOptions = {}) => {
       teardown();
       update(startRecording(Date.now()));
+      const tripId = newId();
+      const logger = createSessionLogger('record', appDescription());
+      logRef.current = { tripId, logger };
       setError(null);
       setLastFix(null);
       let fixCount = 0;
@@ -62,6 +75,8 @@ export function useRecording(repo: TripRepository) {
       stopSourceRef.current = source.start({
         onFix: (raw) => {
           setError(null);
+          logger.fix(raw);
+          if (logger.fixCount % FIELD_LOG.saveEvery === 0) void saveFieldSession(tripId, logger.session()).catch(() => undefined);
           const fixIndex = fixCount;
           fixCount += 1;
           // Record the smoothed position: less zig-zag, so the line (and road matching) is cleaner.
@@ -89,7 +104,10 @@ export function useRecording(repo: TripRepository) {
             }
           }
         },
-        onError: setError,
+        onError: (e) => {
+          logger.event('error', e.message);
+          setError(e);
+        },
         onEnd: options.onSourceEnd,
       });
       releaseWakeLockRef.current = keepScreenOn();
@@ -102,7 +120,10 @@ export function useRecording(repo: TripRepository) {
     (details?: StopDetails): boolean => {
       const current = recordingRef.current;
       if (!current || current.points.length === 0) return false;
-      update(markStop(current, details, Date.now()));
+      const next = markStop(current, details, Date.now());
+      update(next);
+      const stop = next.stops[next.stops.length - 1];
+      if (stop) logRef.current?.logger.event('stop', `Stop ${stop.label}${details?.name ? `: ${details.name}` : ''}`);
       setSuggestion(null);
       buzz();
       return true;
@@ -119,6 +140,7 @@ export function useRecording(repo: TripRepository) {
       if (!current) return;
       const next: Recording = { ...current, mode };
       if (!mode) delete next.mode;
+      logRef.current?.logger.event('mode', mode ?? 'automatic');
       update(next);
     },
     [update],
@@ -129,11 +151,18 @@ export function useRecording(repo: TripRepository) {
     (name: string): Trip => {
       const current = recordingRef.current;
       if (!current) throw new Error('Not recording');
-      const recorded = finishRecording(current, name, Date.now(), newId());
+      const log = logRef.current;
+      const recorded = finishRecording(current, name, Date.now(), log?.tripId ?? newId());
       const trip = withoutGpsNoise(recorded);
       repo.save(trip);
       repo.clearDraft();
       teardown();
+      logRef.current = null;
+      if (log) {
+        void saveFieldSession(trip.id, log.logger.session())
+          .then(() => setLogsSaved((n) => n + 1))
+          .catch(() => undefined);
+      }
       setSuggestion(null);
       update(null);
       return trip;
@@ -143,12 +172,15 @@ export function useRecording(repo: TripRepository) {
 
   const discard = useCallback(() => {
     teardown();
+    const log = logRef.current;
+    logRef.current = null;
+    if (log) void deleteFieldLog(log.tripId).catch(() => undefined);
     setSuggestion(null);
     repo.clearDraft();
     update(null);
   }, [repo, teardown, update]);
 
-  return { recording, lastFix, error, suggestion, start, addStop, dismissSuggestion, setMode, finish, discard };
+  return { recording, lastFix, error, suggestion, logsSaved, start, addStop, dismissSuggestion, setMode, finish, discard };
 }
 
 /**

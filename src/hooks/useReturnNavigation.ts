@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { combinePatterns, dueCues, vibrationFor } from '../domain/announcer.ts';
-import { locateOnRoute, type Progress } from '../domain/guidance.ts';
-import { createSmoother } from '../domain/smoothing.ts';
-import { createCourseTracker } from '../domain/course.ts';
+import { combinePatterns, vibrationFor } from '../domain/announcer.ts';
+import { type Progress } from '../domain/guidance.ts';
+import { createGuideSession } from '../domain/guideSession.ts';
+import { createSessionLogger, FIELD_LOG, type SessionLogger } from '../domain/fieldLog.ts';
 import { buildRoute, type ReturnRoute, type RouteDirection } from '../domain/returnRoute.ts';
+import { canReroute, joinPoint, reroutedRoute, rerouteDue } from '../domain/reroute.ts';
+import { requestReroute } from '../services/matching/osrmRouter.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import { keepScreenOn, speak, vibrate } from '../services/device.ts';
 import { spokenDistance } from '../domain/format.ts';
+import { saveFieldSession } from '../services/storage/fieldLogStore.ts';
+import { appDescription } from '../services/platform.ts';
+
+export type RerouteStatus = 'idle' | 'searching' | 'none' | 'offline';
 
 const VOICE_KEY = 'trailback.voice';
 const VIBRATION_KEY = 'trailback.vibration';
@@ -38,6 +44,10 @@ export function useReturnNavigation() {
   const [voiceOn, setVoiceOn] = useState(() => readPreference(VOICE_KEY));
   const [vibrationOn, setVibrationOn] = useState(() => readPreference(VIBRATION_KEY));
   const [startedAt, setStartedAt] = useState(0);
+  /** Re-routing (Drive/Ride): looking for a route back, or the last attempt failed. */
+  const [rerouting, setRerouting] = useState<RerouteStatus>('idle');
+  /** Counts field-test log saves at the end of guidance, so the trip menu can offer the export. */
+  const [logsSaved, setLogsSaved] = useState(0);
 
   const voiceRef = useRef(voiceOn);
   voiceRef.current = voiceOn;
@@ -45,12 +55,24 @@ export function useReturnNavigation() {
   vibrationRef.current = vibrationOn;
   const stopSourceRef = useRef<(() => void) | null>(null);
   const releaseWakeLockRef = useRef<(() => void) | null>(null);
+  /** The field-test log of the current guidance, saved with its trip when guidance ends. */
+  const logRef = useRef<{ tripId: string; logger: SessionLogger } | null>(null);
+  /** Counts guidance starts and stops, so a late re-route answer for an old guidance is ignored. */
+  const generationRef = useRef(0);
 
   const teardown = useCallback(() => {
+    generationRef.current += 1;
     stopSourceRef.current?.();
     stopSourceRef.current = null;
     releaseWakeLockRef.current?.();
     releaseWakeLockRef.current = null;
+    const log = logRef.current;
+    logRef.current = null;
+    if (log) {
+      void saveFieldSession(log.tripId, log.logger.session())
+        .then(() => setLogsSaved((n) => n + 1))
+        .catch(() => undefined);
+    }
   }, []);
 
   useEffect(() => teardown, [teardown]);
@@ -58,47 +80,91 @@ export function useReturnNavigation() {
   const start = useCallback(
     (trip: Trip, source: LocationSource, direction: RouteDirection = 'back') => {
       teardown();
-      const next = buildRoute(trip, direction);
-      const spoken = new Set<string>();
-      let segment = 0;
-      let wasOffRoute = false;
-      let confirmedM = 0;
-      let awayFromM: number | undefined;
-      const smoother = createSmoother();
-      const course = createCourseTracker();
-      setRoute(next);
+      const generation = ++generationRef.current;
+      const first = buildRoute(trip, direction);
+      let session = createGuideSession(first);
+      const logger = createSessionLogger('guide', appDescription(), direction);
+      logRef.current = { tripId: trip.id, logger };
+      // Re-routing (Drive/Ride): when the user went off route, the last request, how many so far.
+      const reroute = { offSince: undefined as number | undefined, lastAt: 0, count: 0, busy: false };
+      setRoute(first);
       setProgress(null);
       setError(null);
       setStartedAt(Date.now());
+      setRerouting('idle');
 
       if (voiceRef.current) {
         const lead = direction === 'forward' ? 'Taking you to' : 'Taking you back to';
-        speak(`${lead} ${next.destination.name}. ${spokenDistance(next.totalM)} to go.`);
+        speak(`${lead} ${first.destination.name}. ${spokenDistance(first.totalM)} to go.`);
       }
+
+      /** Asks for a way back onto the route from `from`, and follows it if one comes back in time. */
+      const askForReroute = (from: Fix, headingDeg: number | undefined, reachedM: number) => {
+        const current = session;
+        const mode = current.route.mode;
+        if (!canReroute(mode)) return;
+        reroute.busy = true;
+        setRerouting('searching');
+        reroute.lastAt = from.timestamp;
+        reroute.count += 1;
+        const join = joinPoint(current.route, reachedM);
+        logger.event('reroute', 'Asking for a route back', reachedM);
+        void requestReroute(mode, from, headingDeg, join)
+          .then((detour) => {
+            // Ignore a late answer: guidance stopped, restarted, or already back on route.
+            if (generation !== generationRef.current || session !== current || reroute.offSince === undefined) return;
+            if (!detour) {
+              logger.event('reroute', 'No route found');
+              setRerouting('none');
+              return;
+            }
+            const next = reroutedRoute(current.route, detour, join);
+            session = createGuideSession(next);
+            reroute.offSince = undefined;
+            setRerouting('idle');
+            setRoute(next);
+            logger.event('reroute', `New route, ${Math.round(next.totalM)} m to go`);
+            if (voiceRef.current) speak('New route.');
+            if (vibrationRef.current) vibrate([60, 80, 60]);
+          })
+          .catch(() => {
+            logger.event('reroute', 'No signal for a new route');
+            if (generation === generationRef.current) setRerouting('offline');
+          })
+          .finally(() => {
+            reroute.busy = false;
+          });
+      };
 
       stopSourceRef.current = source.start({
         onFix: (raw) => {
           setError(null);
-          // Smoothed position: a steadier dot and arrow, and fewer false off-route warnings.
-          const fix = smoother.next(raw);
-          if (!fix) return; // a GPS glitch
-          setLastFix(fix);
-          // Direction of travel, so an off-route user can be told "the path is on your left".
-          const heading = course.next(fix);
-          const p = locateOnRoute(next, fix, segment, wasOffRoute, heading?.deg, { speedMps: heading?.speedMps, confirmedM, awayFromM, gpsAccuracyM: raw.accuracy });
-          segment = p.segmentIndex;
-          wasOffRoute = p.isOffRoute;
-          confirmedM = p.confirmedM;
-          awayFromM = p.awayFromM;
+          logger.fix(raw);
+          if (logger.fixCount % FIELD_LOG.saveEvery === 0) void saveFieldSession(trip.id, logger.session()).catch(() => undefined);
+          const step = session.next(raw);
+          if (!step) return; // a GPS glitch
+          const p = step.progress;
+          setLastFix(step.fix);
           setProgress(p);
-          const cues = dueCues(next, p, spoken);
-          if (cues.length) {
-            if (voiceRef.current) speak(cues.map((c) => c.text).join(' '));
-            if (vibrationRef.current) vibrate(combinePatterns(cues.map(vibrationFor)));
+          if (step.offRouteChanged !== undefined) {
+            logger.event(step.offRouteChanged ? 'off-route' : 'on-route', `${Math.round(p.offsetM)} m from the route`, p.alongM, raw.timestamp);
+          }
+          reroute.offSince = p.isOffRoute ? (reroute.offSince ?? raw.timestamp) : undefined;
+          if (step.offRouteChanged === false) setRerouting('idle');
+          if (rerouteDue({ mode: session.route.mode, offSince: reroute.offSince, lastAt: reroute.lastAt, count: reroute.count, now: raw.timestamp, busy: reroute.busy })) {
+            askForReroute(step.fix, step.headingDeg, p.confirmedM);
+          }
+          if (step.cues.length) {
+            for (const cue of step.cues) logger.event('cue', cue.text, p.alongM, raw.timestamp);
+            if (voiceRef.current) speak(step.cues.map((c) => c.text).join(' '));
+            if (vibrationRef.current) vibrate(combinePatterns(step.cues.map(vibrationFor)));
           }
           if (p.hasArrived) teardown();
         },
-        onError: setError,
+        onError: (e) => {
+          logger.event('error', e.message);
+          setError(e);
+        },
       });
       releaseWakeLockRef.current = keepScreenOn();
     },
@@ -131,5 +197,5 @@ export function useReturnNavigation() {
     });
   }, []);
 
-  return { route, progress, lastFix, error, voiceOn, vibrationOn, startedAt, start, stop, toggleVoice, toggleVibration };
+  return { route, progress, lastFix, error, voiceOn, vibrationOn, startedAt, rerouting, logsSaved, start, stop, toggleVoice, toggleVibration };
 }

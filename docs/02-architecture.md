@@ -4,7 +4,10 @@
 
 ```mermaid
 flowchart TD
-  UI["screens/ + components/<br/>React UI"] --> Hooks["hooks/<br/>useRecording, useReturnNavigation"]
+  UI["screens/ + components/<br/>React UI"] --> App["app/<br/>App's helper hooks: trip services, logs, shared trips"]
+  UI --> Hooks["hooks/<br/>useRecording, useReturnNavigation"]
+  App --> Hooks
+  App --> Services
   Hooks --> Domain["domain/<br/>pure TypeScript logic"]
   Hooks --> Services["services/<br/>GPS, storage, speech, wake lock"]
   Services -. "implements" .-> Ports["LocationSource / TripRepository interfaces"]

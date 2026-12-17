@@ -62,7 +62,8 @@ export function MapView({ track, route, walked, pins, me, bearing = 0, rejoin, f
 
   useEffect(() => {
     if (!fitKey) return;
-    const points = route?.length ? route : track;
+    // The route and the grey line with it (the part already travelled, or the other way-back option).
+    const points = route?.length ? [...route, ...(walked ?? [])] : track;
     if (points) engineRef.current?.fitTo(points, { top: 150, bottom: bottomInset + 40, left: 40, right: 40 });
     // Only refit when the key changes, not on every new point.
     // eslint-disable-next-line react-hooks/exhaustive-deps

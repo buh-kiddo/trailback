@@ -1,6 +1,6 @@
 {
   "name": "trailback",
-  "version": "0.11.3",
+  "version": "0.12.0",
   "private": true,
   "description": "Record a trip through several stops, then get guided back the exact way you came.",
   "type": "module",
@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "check": "npm run typecheck && npm test && npm run build",
+    "replay": "node scripts/replay-log.ts",
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android"
   },

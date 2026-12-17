@@ -12,6 +12,9 @@ export interface Fix extends LatLng {
   accuracy: number;
   /** Epoch milliseconds. */
   timestamp: number;
+  /** Speed (m/s) and heading (degrees from north) when the phone reports them; used only in field-test logs. */
+  speed?: number;
+  heading?: number;
 }
 
 /** A point kept in a recorded track. */
@@ -77,6 +80,11 @@ export interface WayBack {
   checkpoints: number;
   /** Planning rules it was made with (`LEGAL_RETURN.rules`); missing = 1. Older plans can be redone. */
   rules?: number;
+  /**
+   * The plain shortest route from B to A, when it is meaningfully shorter than
+   * `path` (which keeps to the roads used on the way out). The user picks one.
+   */
+  shortest?: { path: LatLng[]; streets?: StreetRun[] };
 }
 
 /** A finished, saved recording. */
@@ -100,6 +108,8 @@ export interface Trip {
   wayBack?: WayBack;
   /** The user chose to retrace the recorded line exactly even though a way back by road exists. */
   retraceExactly?: boolean;
+  /** Added in v0.12: the user chose the shortest way back (`wayBack.shortest`) over the same roads. */
+  wayBackShortest?: boolean;
 }
 
 /** The line the app draws and guides along: the snapped route when there is one, else the raw GPS track. */

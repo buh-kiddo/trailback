@@ -44,6 +44,11 @@ jobs:
         run: |
           npm test
           npm run build
+        env:
+          # Your own routing server, if set as repository variables (docs/07-routing-server.md).
+          VITE_ROUTING_URL: ${{ vars.ROUTING_URL }}
+          VITE_ROUTING_NAME: ${{ vars.ROUTING_NAME }}
+          VITE_ROUTING_GAP_MS: ${{ vars.ROUTING_GAP_MS }}
 
       - name: Create the Android project
         run: |

@@ -47,6 +47,8 @@ export const nativeLocationSource: LocationSource = {
               lng: location.longitude,
               accuracy: location.accuracy,
               timestamp: typeof location.time === 'number' ? location.time : Date.now(),
+              ...(typeof location.speed === 'number' ? { speed: location.speed } : {}),
+              ...(typeof location.bearing === 'number' ? { heading: location.bearing } : {}),
             });
           },
         );

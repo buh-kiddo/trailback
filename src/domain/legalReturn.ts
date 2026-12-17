@@ -46,6 +46,9 @@ export const LEGAL_RETURN = {
   /** A way back longer than this many times the plain route, plus `extraM`, is a detour: try fewer checkpoints. */
   maxLengthFactor: 1.15,
   extraM: 400,
+  /** Offer the plain route as "Shortest" only if it saves at least this much (m) and this share of the length. */
+  shortestSavesM: 200,
+  shortestSavesShare: 0.03,
 } as const;
 
 /** Was this way back planned with older rules, so planning it again may give a better route? */
@@ -142,6 +145,12 @@ export function returnRequest(
  */
 export function passesCheckpoints(path: readonly LatLng[], via: readonly LatLng[], mode: 'drive' | 'ride'): boolean {
   return via.every((c) => nearRecorded(c, [path], LEGAL_RETURN.radiusM[mode]));
+}
+
+/** Is the plain route worth offering as a shorter alternative? */
+export function worthOfferingShortest(sameRoadsM: number, plainM: number): boolean {
+  const saved = sameRoadsM - plainM;
+  return saved >= LEGAL_RETURN.shortestSavesM && saved >= sameRoadsM * LEGAL_RETURN.shortestSavesShare;
 }
 
 /** Is a way back that keeps to the outbound roads a sensible length compared with the plain best route? */

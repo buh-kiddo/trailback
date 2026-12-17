@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { planWayBack, REQUEST_POLICY } from './osrmRouter.ts';
+import { planWayBack, requestReroute, REQUEST_POLICY } from './osrmRouter.ts';
 import { snapToRoads } from './osrmMatcher.ts';
 import type { LatLng, TrackPoint } from '../../domain/types.ts';
 
@@ -81,6 +81,32 @@ describe('planWayBack', () => {
     assert.deepEqual(plan?.streets, [{ from: 0, name: 'Other Street' }]);
   });
 
+  it('offers the plain route as "Shortest" when keeping to the same roads costs distance', async () => {
+    let n = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const coords = coordsOf(String(input));
+      n += 1;
+      // The plain route: straight, 6 km. Through checkpoints: 40 m east with a 500 m jog (about 6.6 km, within 15%).
+      if (n === 1) return new Response(JSON.stringify(routeBody([coords[0]!, [O.lng + 1500 / M, O.lat + 3000 / M], coords[1]!], 'Bypass')));
+      return new Response(JSON.stringify(routeBody(coords.map(([lng, lat], i) => [lng + (i === 2 ? 500 : 40) / M, lat] as [number, number]))));
+    }) as typeof fetch;
+    const plan = await planWayBack(outbound, 'drive');
+    assert.ok(plan!.checkpoints > 0, 'kept to the same roads');
+    assert.equal(plan!.shortest, undefined, 'the plain route here is longer, so not offered');
+
+    n = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const coords = coordsOf(String(input));
+      n += 1;
+      if (n === 1) return new Response(JSON.stringify(routeBody([coords[0]!, [O.lng + 300 / M, O.lat + 3000 / M], coords[1]!], 'Bypass')));
+      // Through checkpoints: out 1.2 km east and back: about 6.46 km against 6.03 km.
+      return new Response(JSON.stringify(routeBody([coords[0]!, [O.lng + 1200 / M, O.lat + 3000 / M], coords[coords.length - 1]!])));
+    }) as typeof fetch;
+    const second = await planWayBack(outbound, 'drive');
+    assert.ok(second!.checkpoints > 0);
+    assert.deepEqual(second!.shortest?.streets, [{ from: 0, name: 'Bypass' }]);
+  });
+
   it('uses the plain route when it already passes every checkpoint (field test: Expressway above Mombasa Road)', async () => {
     const urls: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
@@ -134,5 +160,31 @@ describe('snapToRoads with a GPS gap', () => {
     assert.equal(matched.filledGaps, 1);
     assert.ok(matched.path.some((p) => Math.abs(p.lng - (O.lng + 300 / M)) < 1e-7), 'the gap follows the road, not a straight line');
     assert.deepEqual(matched.streets, [{ from: 0, name: 'Waiyaki Way' }]);
+  });
+});
+
+describe('requestReroute', () => {
+  const join = { position: at(0, 1000), atM: 400, bearingDeg: 0 };
+
+  it('tries the way the car faces, then any nearby road', async () => {
+    const queries: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      queries.push(decodeURIComponent(url.split('?')[1]!));
+      if (queries.length === 1) return new Response(JSON.stringify({ code: 'NoSegment', message: 'Could not find a matching segment' }), { status: 400 });
+      return new Response(JSON.stringify(routeBody(coordsOf(url))));
+    }) as typeof fetch;
+    const route = await requestReroute('drive', at(100, 500), 180, join);
+    assert.ok(route);
+    assert.match(queries[0]!, /bearings=180,90;0,45/);
+    assert.match(queries[1]!, /bearings=;0,45/);
+  });
+
+  it('refuses a tour of the city', async () => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const coords = coordsOf(String(input));
+      return new Response(JSON.stringify(routeBody([coords[0]!, [O.lng + 0.1, O.lat + 0.1], coords[1]!])));
+    }) as typeof fetch;
+    assert.equal(await requestReroute('drive', at(100, 500), undefined, join), null);
   });
 });

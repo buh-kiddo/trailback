@@ -115,6 +115,10 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 38 | *Take me back* on that drive: the route runs on the other carriageway, with the correct exits and ramps, and turns are legal. | |
 | 39 | Trip menu → *Way back: retrace my exact line instead*: the route goes back to your recorded line. | |
 | 40 | On the website, record, lock the screen for a minute, unlock: *Recording paused while the screen was off* appears. After saving, the gap is filled by road. | |
+| 41 | After any recording or way back, the trip menu has **Export field-test log**; on the phone it opens the share sheet (or downloads). | |
+| 42 | Drive or ride a way back and leave it on purpose (take a wrong turn). Within about 10 s: *Finding a new route…*, then "New route." and directions back onto the way. | |
+| 43 | A drive whose way back has a shorter alternative: **Take me back** asks *Which way back?* with both on the map; the choice is used for directions. | |
+| 44 | With GPS dropping out (an underpass), the *Can't find you yet* help appears at most once per recording or way back. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

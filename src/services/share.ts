@@ -2,6 +2,7 @@ import { registerPlugin } from '@capacitor/core';
 import type { Trip } from '../domain/types.ts';
 import { isNativeApp } from './platform.ts';
 import { createShareLink } from './shareLink.ts';
+import { downloadText } from './device.ts';
 
 /** Where links point when shared from the Android app, which has no web address of its own. */
 export const PUBLIC_APP_URL = 'https://buh-kiddo.github.io/trailback/';
@@ -56,4 +57,23 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Hands a file to the phone's share sheet (WhatsApp, email, Files…) where the
+ * browser can share files, as on iPhone and Android Chrome; else downloads it.
+ */
+export async function shareFile(filename: string, text: string, mimeType: string): Promise<ShareOutcome | 'downloaded'> {
+  try {
+    const file = new File([text], filename, { type: mimeType });
+    if (!isNativeApp() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return 'shared';
+    }
+  } catch (e) {
+    if (isCancel(e)) return 'cancelled';
+    // Sharing refused: download instead.
+  }
+  downloadText(filename, text, mimeType);
+  return 'downloaded';
 }

@@ -2,6 +2,32 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-17
+
+### Added
+- **Field-test logs** ([ADR 0018](docs/decisions/0018-field-test-logs.md)).
+  - Every recording and way back keeps each raw GPS reading and what the app said and did (prompts, off route, re-routes).
+  - Trip menu → **Export field-test log** sends it through the share sheet, for example to WhatsApp, or downloads it.
+  - `npm run replay -- file.json` replays it through the current guidance code, next to what was said in the field.
+- **Re-routing for Drive and Ride** ([ADR 0019](docs/decisions/0019-re-routing-for-vehicles.md)).
+  - After about 8 seconds off route, Trailback asks for a legal route from where you are back onto your way, about 400 m ahead, arriving on the correct side of the road.
+  - It says "New route." and guides you along it. The banner shows *Finding a new route…*, or that there was no signal.
+  - Walking keeps "the path is 40 m on your left".
+- **Choose the way back**: when the way back that keeps to your roads is noticeably longer than the shortest route, *Take me back* asks **Which way back?**, with both on the map and their lengths.
+- **iPhone app build** ([docs/06-iphone-app.md](docs/06-iphone-app.md)).
+  - `ci/ios.yml` builds the app on GitHub's Mac machines (for the simulator, which needs no Apple account).
+  - `scripts/configure-ios.mjs` sets the location texts and background location.
+  - The guide covers TestFlight once there is an Apple Developer account.
+- **Own routing server** ([ADR 0020](docs/decisions/0020-configurable-routing-server.md), [docs/07-routing-server.md](docs/07-routing-server.md)). The OSRM server is now a build setting; the guide runs OSRM with Kenya's map data.
+
+### Fixed
+- The *Can't find you yet* help no longer reappears with every GPS dropout during a recording or way back. Each kind of problem is explained once; the banner still shows it.
+- On iPhone, the screen-off notice now says how to keep the screen on (Auto-Lock), instead of pointing to the Android app.
+
+### Changed
+- App.tsx (1,100 lines) is split: trip services, field logs, incoming shared trips, map pins and settings now live in `src/app/`. Guidance per GPS reading is in `domain/guideSession.ts`, and route building is shared (`assembleRoute`). Behaviour is unchanged.
+- Tests: 163 (19 new).
+
 ## [0.11.3] - 2026-12-17
 
 ### Fixed

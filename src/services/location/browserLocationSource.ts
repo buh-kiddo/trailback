@@ -28,6 +28,9 @@ export const browserLocationSource: LocationSource = {
           lng: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
           timestamp: pos.timestamp || Date.now(),
+          // null when unknown (and heading is NaN when standing still).
+          ...(pos.coords.speed !== null ? { speed: pos.coords.speed } : {}),
+          ...(pos.coords.heading !== null && !Number.isNaN(pos.coords.heading) ? { heading: pos.coords.heading } : {}),
         }),
       (err) => onError(toLocationError(err)),
       OPTIONS,

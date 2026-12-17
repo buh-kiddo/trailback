@@ -1,0 +1,75 @@
+# Source copy of the iPhone build workflow. Install it as .github/workflows/ios.yml
+# (copy it by hand, as for android.yml). See docs/06-iphone-app.md.
+#
+# Builds the iPhone app on GitHub's Mac machines on every push to main, for
+# the iPhone simulator. That proves the app builds, without an Apple account.
+# Putting it on a real iPhone needs an Apple Developer account and signing:
+# the steps are in docs/06-iphone-app.md.
+name: iPhone app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - name: Install
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          # The iOS platform is only needed here, so it isn't in package.json.
+          npm install --no-save @capacitor/ios@^7
+
+      - name: Test and build the web app
+        run: |
+          npm test
+          npm run build
+        env:
+          # Your own routing server, if set as repository variables (docs/07-routing-server.md).
+          VITE_ROUTING_URL: ${{ vars.ROUTING_URL }}
+          VITE_ROUTING_NAME: ${{ vars.ROUTING_NAME }}
+          VITE_ROUTING_GAP_MS: ${{ vars.ROUTING_GAP_MS }}
+
+      - name: Create the iOS project
+        run: |
+          node scripts/check-config.mjs
+          npx cap add ios
+          node scripts/configure-ios.mjs
+
+      - name: App icon
+        continue-on-error: true # cosmetic: falls back to the default icon
+        run: npx --yes @capacitor/assets@3 generate --ios --iconBackgroundColor '#ffc93c'
+
+      - name: Copy web app into iOS project
+        run: npx cap sync ios
+
+      - name: Build for the simulator
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/trailback-simulator.zip" App.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trailback-ios-simulator
+          path: trailback-simulator.zip

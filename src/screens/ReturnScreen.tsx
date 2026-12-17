@@ -1,3 +1,4 @@
+import type { RerouteStatus } from '../hooks/useReturnNavigation.ts';
 import { Icon, turnIconName, type IconName } from '../components/Icon.tsx';
 import { Stat } from '../components/Stat.tsx';
 import { StopThumb } from '../components/StopsList.tsx';
@@ -18,8 +19,15 @@ interface BannerContent {
   sub?: string;
 }
 
+/** What the off-route banner says about re-routing (Drive/Ride). */
+const REROUTE_TEXT: Partial<Record<RerouteStatus, string>> = {
+  searching: 'Finding a new route…',
+  none: 'No route found from here: head back to the path',
+  offline: 'No signal for a new route: head back to the path',
+};
+
 /** Chooses what the top instruction banner says, like a turn-by-turn navigation app. */
-function bannerFor(route: ReturnRoute, progress: Progress | null, error: LocationError | null): BannerContent {
+function bannerFor(route: ReturnRoute, progress: Progress | null, error: LocationError | null, rerouting: RerouteStatus = 'idle'): BannerContent {
   const home = route.destination.name;
   if (!progress) {
     return { tone: 'wait', icon: 'locate', big: 'Finding you…', text: error?.message ?? 'Waiting for the first GPS fix' };
@@ -34,7 +42,7 @@ function bannerFor(route: ReturnRoute, progress: Progress | null, error: Locatio
       rotate: progress.headingDeg,
       big: formatDistance(progress.rejoin.distanceM),
       text: 'to the path · you are off route',
-      sub: rejoinAdvice(progress.rejoin, progress.headingDeg),
+      sub: REROUTE_TEXT[rerouting] ?? rejoinAdvice(progress.rejoin, progress.headingDeg),
     };
   }
   const turn = progress.nextTurn;
@@ -65,11 +73,12 @@ interface NavBannerProps {
   error: LocationError | null;
   /** The map's rotation (degrees); the arrow is turned to match, so it agrees with the map. */
   mapBearing?: number;
+  rerouting?: RerouteStatus;
 }
 
 /** Top-of-screen instruction card shown during the way back. */
-export function NavBanner({ route, progress, error, mapBearing = 0 }: NavBannerProps) {
-  const b = bannerFor(route, progress, error);
+export function NavBanner({ route, progress, error, mapBearing = 0, rerouting = 'idle' }: NavBannerProps) {
+  const b = bannerFor(route, progress, error, rerouting);
   const rotate = b.rotate === undefined ? undefined : b.rotate - mapBearing;
   return (
     <div className={`banner banner--${b.tone}`} role="status" aria-live="polite">

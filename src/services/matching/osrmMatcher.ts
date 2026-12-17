@@ -1,9 +1,9 @@
+import { ROUTING_SERVER, serviceUrl } from './routingServer.ts';
 import {
   assessMatch,
   buildMatchQuery,
   chunkWithOverlap,
   MATCHING,
-  OSRM_PROFILE,
   parseNamedMatchResponse,
   pathLength,
   stitchNamed,
@@ -25,9 +25,9 @@ import type { MatchedRoute, TrackPoint, TravelMode } from '../../domain/types.ts
  * a trip is saved or the user asks.
  */
 export const MATCH_PROVIDER = {
-  name: 'OSRM (FOSSGIS)',
-  url: 'https://routing.openstreetmap.de/about.html',
-  endpoint: (mode: TravelMode) => `https://routing.openstreetmap.de/routed-${OSRM_PROFILE[mode]}/match/v1/driving/`,
+  name: ROUTING_SERVER.name,
+  url: ROUTING_SERVER.url,
+  endpoint: (mode: TravelMode) => serviceUrl('match', mode),
 };
 
 const REQUEST_TIMEOUT_MS = 15_000;

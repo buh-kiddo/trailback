@@ -401,3 +401,32 @@ The user asked for a check for bugs. A read through the recording and guidance h
 3. **Stale way back.** `planTripWayBack` saved its plan onto the latest trip even if its line had changed meanwhile. It now checks the line is unchanged.
 
 Tests: 144.
+
+## 17 December 2026: v0.12.0 six improvements
+
+The user asked for all six suggested improvements, one after the other.
+
+1. **Field-test logs** (ADR 0018).
+   - Raw readings and events per session, in a new IndexedDB store. Exported as JSON through the share sheet.
+   - The guidance step moved to `domain/guideSession.ts`, so `npm run replay` runs exactly the app's code. A test checks a replay says the same as live guidance.
+2. **Re-routing** (ADR 0019).
+   - `domain/reroute.ts` decides when, where to rejoin, the request, and the combined route.
+   - Checked against the real routing service on test 2's roads with a car facing the wrong way: two of three positions found a route at once. The third found none with the car's heading, so a retry without the heading was added.
+3. **Way-back choice.**
+   - `WayBack.shortest` is kept when the plain route saves at least 200 m and 3%. `Trip.wayBackShortest` stores the choice.
+   - The dialog shows both lines on a clear map.
+4. **iPhone build**: `ci/ios.yml` (simulator, no signing), `scripts/configure-ios.mjs`, docs/06. Not run here; it needs GitHub's Mac machines.
+5. **Routing server setting** (ADR 0020), docs/07.
+6. **App.tsx split** into `src/app/` hooks (1,103 → about 900 lines), with no behaviour change.
+
+**Browser run** (Playwright, with GPS positions and the routing service mocked):
+- the way-back choice;
+- leaving the route by car, a re-route requested and followed (new banner and "New route.");
+- the field-test log exported, with readings and events.
+
+**Fixes from that run:**
+- The help dialog for "location unavailable" reopened with every failed reading. Now it is explained once per session. *This was in earlier versions too.*
+- The trip menu didn't offer a log saved at the very end of guidance. Saves are now counted, and the list refreshes after each.
+- Repeated GPS errors are logged once.
+
+Tests: 163.

@@ -21,3 +21,6 @@ Each file records one significant technical decision: the context, what was deci
 | [0015](0015-turn-timing-and-confirmation.md) | Turn timing: allow for lag, confirm turns before moving on | Accepted |
 | [0016](0016-wayfinding-signage-design.md) | Visual design: wayfinding signage | Accepted |
 | [0017](0017-legal-way-back-by-road.md) | A legal way back by road for vehicles; GPS gaps filled by road | Accepted |
+| [0018](0018-field-test-logs.md) | Field-test logs: every GPS reading, exportable and replayable | Accepted |
+| [0019](0019-re-routing-for-vehicles.md) | Re-routing for Drive and Ride | Accepted |
+| [0020](0020-configurable-routing-server.md) | The routing server is a build setting | Accepted |

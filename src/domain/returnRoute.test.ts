@@ -327,3 +327,24 @@ describe('field test 3: leaving the path and rejoining ahead', () => {
     assert.doesNotMatch(instructionFor(s!, route, formatDistance).primary, /Turn right/);
   });
 });
+
+describe('choosing the shortest way back', () => {
+  it('follows wayBack.shortest only when the user chose it', () => {
+    const trip: Trip = {
+      ...lShapedTrip(),
+      travelMode: 'drive',
+      wayBack: {
+        path: [offset(200, 200), offset(200, 0), offset(0, 0)],
+        mode: 'drive',
+        provider: 'test',
+        plannedAt: 0,
+        checkpoints: 2,
+        shortest: { path: [offset(200, 200), offset(0, 0)], streets: [{ from: 0, name: 'Diagonal Road' }] },
+      },
+    };
+    assert.ok(Math.abs(buildReturnRoute(trip).totalM - 400) < 3, 'same roads by default');
+    const shortest = buildReturnRoute({ ...trip, wayBackShortest: true });
+    assert.ok(Math.abs(shortest.totalM - 283) < 3, `shortest: ${shortest.totalM}`);
+    assert.equal(shortest.streets[0]?.name, 'Diagonal Road');
+  });
+});
