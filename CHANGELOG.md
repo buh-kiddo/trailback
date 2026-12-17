@@ -2,6 +2,17 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-17
+
+### Fixed
+- **False "Make a U-turn" at the start of a trip.** Found in the first real test ("Test 1 Trm"): while standing still at the start, the GPS position drifted 10–20 m back and forth, and each drift was recorded as movement. The zig-zag added about 50 m to a 430 m walk, and directions said "Make a U-turn" 30 m after setting off. New `findWander` (in `domain/tripEdit.ts`) finds runs of points that stay within 25 m of where they began while the path through them is much longer than the straight line, and drops their middle points. It is applied:
+  - when a recording is saved, so new trips are clean;
+  - when directions are built, which fixes existing and shared trips without re-recording;
+  - in shared links;
+  - in the trip editor's clean-up ("Remove N GPS glitches").
+
+  Steady walking, slow walking with dense points, and a real loop round a block are unaffected (tested).
+
 ## [0.9.0] - 2026-12-17
 
 ### Added

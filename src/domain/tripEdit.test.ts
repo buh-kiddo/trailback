@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdit, findSpikes, NO_EDIT } from './tripEdit.ts';
+import { applyEdit, cleanPath, findSpikes, findWander, NO_EDIT } from './tripEdit.ts';
+import { buildRoute } from './returnRoute.ts';
 import type { LatLng, Stop, TrackPoint, Trip } from './types.ts';
 
 const M = 111_320;
@@ -70,5 +71,70 @@ describe('applyEdit', () => {
 
   it('refuses to trim away almost everything', () => {
     assert.throws(() => applyEdit(walk(), { ...NO_EDIT, trimStartM: 300, trimEndM: 190 }), /at least 30 m/);
+  });
+});
+
+describe('GPS wander', () => {
+  /** Walks a sequence of [metres, bearing°] steps from a fixed test point. */
+  const walkSteps = (steps: readonly (readonly [number, number])[]): TrackPoint[] => {
+    let e = 0;
+    let n = 0;
+    const points = [pt(0, 0, 0)];
+    steps.forEach(([m, deg], i) => {
+      e += m * Math.sin((deg * Math.PI) / 180);
+      n += m * Math.cos((deg * Math.PI) / 180);
+      points.push(pt(e, n, i + 1));
+    });
+    return points;
+  };
+  /**
+   * The shape of a real test recording (step lengths and directions only):
+   * GPS zig-zagging 10–20 m back and forth while standing at the start, then a ~420 m walk.
+   */
+  const realShape = walkSteps([
+    [12, 326], [17, 176], [16, 321], [16, 146], [15, 193],
+    [50, 238], [42, 307], [10, 270], [11, 209], [5, 256], [59, 307], [89, 285], [28, 304],
+    [13, 290], [13, 239], [14, 212], [23, 194], [38, 202], [9, 173], [9, 111],
+  ]);
+
+  it('finds the zig-zag at the start of a real recording, and nothing else', () => {
+    assert.deepEqual(findWander(realShape), [1, 2, 3, 4]);
+  });
+
+  it('removes the false U-turn from the directions and the extra distance', () => {
+    const trip: Trip = {
+      schemaVersion: 1, id: 'real', name: 'Test', startedAt: 0, endedAt: 1, distanceM: 489, points: realShape, travelMode: 'walk',
+      stops: [
+        { id: 'a', label: 'A', name: 'A', ...realShape[0]!, t: 0, pointIndex: 0 },
+        { id: 'b', label: 'B', name: 'Quest', ...realShape[realShape.length - 1]!, t: 20, pointIndex: realShape.length - 1 },
+      ],
+    };
+    for (const direction of ['back', 'forward'] as const) {
+      const route = buildRoute(trip, direction);
+      assert.ok(!route.turns.some((t) => t.kind === 'u-turn'), `${direction}: ${route.turns.map((t) => t.instruction).join(', ')}`);
+      assert.ok(route.totalM < 450, `${direction}: ${Math.round(route.totalM)} m, the zig-zag no longer counts`);
+    }
+    const saved = applyEdit(trip, { ...NO_EDIT, removeSpikes: true }).trip;
+    assert.equal(saved.points.length, realShape.length - 4);
+    assert.deepEqual(saved.stops.map((s) => s.name), ['A', 'Quest']);
+  });
+
+  it('leaves steady walking, slow dense walking and a real loop round a block alone', () => {
+    const steady = Array.from({ length: 30 }, (_, i) => pt(i * 12, 0, i));
+    const slow = Array.from({ length: 60 }, (_, i) => pt(i * 4, 0, i));
+    const block = walkSteps([...Array(5).fill([20, 90]), ...Array(5).fill([20, 0]), ...Array(5).fill([20, 270]), ...Array(5).fill([20, 180])]);
+    assert.deepEqual(findWander(steady), []);
+    assert.deepEqual(findWander(slow), []);
+    assert.deepEqual(findWander(block), []);
+  });
+
+  it('also cleans wander while standing at a stop mid-trip', () => {
+    const points = [
+      ...Array.from({ length: 10 }, (_, i) => pt(i * 12, 0, i)), // walk to 108 m east
+      pt(120, 14, 10), pt(110, -6, 11), pt(124, 10, 12), pt(112, -4, 13), // standing at a shop, GPS drifting
+      ...Array.from({ length: 10 }, (_, i) => pt(130 + i * 12, 0, 14 + i)), // walk on
+    ];
+    assert.deepEqual(cleanPath(points).length, points.length - findWander(points).length);
+    assert.ok(findWander(points).length >= 3, `dropped ${findWander(points)}`);
   });
 });

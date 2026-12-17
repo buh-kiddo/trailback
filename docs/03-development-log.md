@@ -277,3 +277,17 @@ Picked improvement #2 next because it strengthens the three v0.3 features: clean
    - The editor found the one spike. Cutting 100 m and unticking "Bank" saved a 500 m trip with stops A and B.
    - Picking *Drive* while recording saved the trip as a drive.
    - No errors.
+
+## 17 December 2026: v0.9.1 first real-world test
+
+The first trip recorded on the phone and shared as a link ("Test 1 Trm", a 430 m walk from A to "Quest") arrived intact: a 284-character link, walk mode, two stops. Decoding it showed a problem.
+
+1. **What the data showed:** the first ~60 m of the path went 12 m at 326°, 17 m at 176°, 16 m at 321°, 16 m at 146°, all within 20 m of the start. That is GPS drift while standing still, recorded because each drift exceeded the recorder's jitter threshold. Effects:
+   - about 50 m of distance never walked;
+   - "Make a U-turn" 30 m after setting off when following the trip, and again near the end of the way back.
+2. **Fix:** `findWander`. Points that stay within 25 m of where a run began, while the path through them is more than twice the straight distance plus 10 m, are collapsed to a straight line. It is applied on saving, when building directions, in share links, and in the editor.
+3. **Test:** built from the recording's step lengths and directions only (not its coordinates, as the repository is public).
+   - It finds exactly the 4 zig-zag points.
+   - Neither direction gives a U-turn, and the length drops from 467 m to 433 m.
+   - Steady walking, dense slow walking, a 100 m block loop and a mid-trip stop behave correctly.
+4. The real link, re-checked locally: the first instruction following the trip is now "Keep right" after 24 m, instead of "Make a U-turn" after 30 m.

@@ -1,6 +1,7 @@
 import { angleDelta, bearingDeg } from './geo.ts';
 import { cumulativeDistances, nearestPointIndex, resample } from './route.ts';
 import { reversedTrip } from './sharedTrip.ts';
+import { cleanPath } from './tripEdit.ts';
 import { segmentNames, streetAt, streetSpans, type StreetSpan } from './streets.ts';
 import { inferTravelMode } from './mapMatching.ts';
 import { tripPath, type LatLng, type TravelMode, type Trip } from './types.ts';
@@ -68,7 +69,8 @@ export interface ReturnRoute {
  * stops placed along it and the turns pre-computed for spoken guidance.
  */
 export function buildReturnRoute(trip: Trip): ReturnRoute {
-  const reversed = tripPath(trip).map(({ lat, lng }) => ({ lat, lng })).reverse();
+  // Clean GPS spikes and wander first, so a GPS zig-zag while standing still doesn't become "Make a U-turn".
+  const reversed = cleanPath(tripPath(trip)).map(({ lat, lng }) => ({ lat, lng })).reverse();
   const path = resample(reversed, RETURN_STEP_M);
   if (path.length < 2) throw new Error('Trip is too short to navigate');
   const cumulative = cumulativeDistances(path);

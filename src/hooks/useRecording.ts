@@ -3,6 +3,7 @@ import { addFix, finishRecording, markStop, startRecording, type Recording } fro
 import { createSmoother } from '../domain/smoothing.ts';
 import { createStopDetector, DWELL, type DwellSuggestion } from '../domain/stopDetector.ts';
 import { MODE_PROFILE } from '../domain/modes.ts';
+import { applyEdit, findGpsNoise, NO_EDIT } from '../domain/tripEdit.ts';
 import type { Fix, StopDetails, TravelMode, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
@@ -130,7 +131,8 @@ export function useRecording(repo: TripRepository) {
     (name: string): Trip => {
       const current = recordingRef.current;
       if (!current) throw new Error('Not recording');
-      const trip = finishRecording(current, name, Date.now(), newId());
+      const recorded = finishRecording(current, name, Date.now(), newId());
+      const trip = withoutGpsNoise(recorded);
       repo.save(trip);
       repo.clearDraft();
       teardown();
@@ -149,4 +151,17 @@ export function useRecording(repo: TripRepository) {
   }, [repo, teardown, update]);
 
   return { recording, lastFix, error, suggestion, start, addStop, dismissSuggestion, setMode, finish, discard };
+}
+
+/**
+ * Removes GPS spikes and wander (the zig-zag recorded while standing at the
+ * start or a stop) from a new trip. If anything goes wrong, the trip is kept as recorded.
+ */
+function withoutGpsNoise(trip: Trip): Trip {
+  if (findGpsNoise(trip.points).length === 0) return trip;
+  try {
+    return applyEdit(trip, { ...NO_EDIT, removeSpikes: true }).trip;
+  } catch {
+    return trip;
+  }
 }

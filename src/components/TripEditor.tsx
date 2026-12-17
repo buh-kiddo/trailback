@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatDistance } from '../domain/format.ts';
-import { applyEdit, EDIT, findSpikes, type EditResult } from '../domain/tripEdit.ts';
+import { applyEdit, EDIT, findGpsNoise, type EditResult } from '../domain/tripEdit.ts';
 import type { Trip } from '../domain/types.ts';
 
 interface TripEditorProps {
@@ -20,7 +20,7 @@ interface TripEditorProps {
 export function TripEditor({ trip, onPreview, onSave, onCancel }: TripEditorProps) {
   const [trimStartM, setTrimStartM] = useState(0);
   const [trimEndM, setTrimEndM] = useState(0);
-  const spikes = useMemo(() => findSpikes(trip.points), [trip.points]);
+  const spikes = useMemo(() => findGpsNoise(trip.points), [trip.points]);
   const [removeSpikes, setRemoveSpikes] = useState(spikes.length > 0);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const titleId = useId();
@@ -99,10 +99,10 @@ export function TripEditor({ trip, onPreview, onSave, onCancel }: TripEditorProp
         {spikes.length > 0 ? (
           <label className="check-row">
             <input type="checkbox" checked={removeSpikes} onChange={(e) => setRemoveSpikes(e.target.checked)} />
-            Remove {spikes.length} GPS {spikes.length === 1 ? 'spike' : 'spikes'} (points that jump away and back)
+            Remove {spikes.length} GPS {spikes.length === 1 ? 'glitch' : 'glitches'} (jumps, and zig-zags while standing still)
           </label>
         ) : (
-          <p className="trip-editor__hint">No GPS spikes found.</p>
+          <p className="trip-editor__hint">No GPS glitches found.</p>
         )}
 
         <fieldset className="trip-editor__stops">

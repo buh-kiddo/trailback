@@ -3,6 +3,7 @@ import { decodePolyline, encodePolyline } from './polyline.ts';
 import { stopLabel } from './recorder.ts';
 import { nearestPointIndex, simplify } from './route.ts';
 import { reverseStreets } from './streets.ts';
+import { cleanPath } from './tripEdit.ts';
 import { tripPath, type LatLng, type Stop, type TravelMode, type Trip } from './types.ts';
 
 /**
@@ -28,7 +29,7 @@ export function toSharedPayload(trip: Trip, toleranceM: number): SharedTripPaylo
     v: 1,
     name: trip.name,
     ...(trip.travelMode ? { mode: trip.travelMode } : {}),
-    path: encodePolyline(simplify(tripPath(trip), toleranceM)),
+    path: encodePolyline(simplify(cleanPath(tripPath(trip)), toleranceM)),
     stops: trip.stops.map((s) => ({
       label: s.label,
       name: s.name,

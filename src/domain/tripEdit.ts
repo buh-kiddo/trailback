@@ -1,6 +1,6 @@
 import { distanceM } from './geo.ts';
 import { stopLabel } from './recorder.ts';
-import type { Stop, TrackPoint, Trip } from './types.ts';
+import type { LatLng, Stop, TrackPoint, Trip } from './types.ts';
 
 export const EDIT = {
   /** A GPS spike jumps at least this far (m) away and back. */
@@ -11,6 +11,11 @@ export const EDIT = {
   minKeptM: 30,
   /** If no stop is this close (m) to the new start or end, one is added there. */
   endStopRadiusM: 25,
+  /** GPS wander: points that stay within this distance (m) of a spot... */
+  wanderRadiusM: 25,
+  /** ...while the path through them is more than this many times the direct distance, plus `wanderSlackM`. */
+  wanderPathFactor: 2,
+  wanderSlackM: 10,
 } as const;
 
 /**
@@ -18,11 +23,11 @@ export const EDIT = {
  * which real movement doesn't do at the spacing we record. A genuine U-turn at
  * the end of a road is recorded as many short steps, so it isn't caught.
  */
-export function findSpikes(points: readonly TrackPoint[]): number[] {
+export function findSpikes(points: readonly LatLng[]): number[] {
   const spikes = new Set<number>();
   const d = distanceM;
   /** Leaving `from` for `out`, then coming back from `back` to `to`: a spike if both jumps are long and the detour is absurd. */
-  const isSpike = (from: TrackPoint, out: TrackPoint, back: TrackPoint, to: TrackPoint) => {
+  const isSpike = (from: LatLng, out: LatLng, back: LatLng, to: LatLng) => {
     if (d(from, out) < EDIT.spikeMinJumpM || d(back, to) < EDIT.spikeMinJumpM) return false;
     const detour = d(from, out) + d(out, back) + d(back, to);
     return detour >= EDIT.spikeDetourFactor * d(from, to) + EDIT.spikeMinJumpM;
@@ -44,10 +49,55 @@ export function findSpikes(points: readonly TrackPoint[]): number[] {
   return [...spikes].sort((a, b) => a - b);
 }
 
+/**
+ * Finds GPS wander: while you stand still (at the start, or at a stop), the
+ * position drifts back and forth by 10–20 m. Each drift is too large for the
+ * recorder to treat as jitter, so a zig-zag gets recorded. That adds distance
+ * you never walked and makes directions say "Make a U-turn" when there is none.
+ *
+ * A run of points that all stay within 25 m of where it began, while the path
+ * through them is much longer than the straight line from first to last, is
+ * wander. Its middle points are dropped and the line goes straight from the
+ * first to the last. Walking steadily never qualifies: points 25 m on are
+ * outside the circle.
+ */
+export function findWander(points: readonly LatLng[]): number[] {
+  const drop: number[] = [];
+  let i = 0;
+  while (i < points.length - 1) {
+    const anchor = points[i]!;
+    let j = i;
+    let pathM = 0;
+    while (j + 1 < points.length && distanceM(anchor, points[j + 1]!) <= EDIT.wanderRadiusM) {
+      pathM += distanceM(points[j]!, points[j + 1]!);
+      j += 1;
+    }
+    if (j > i + 1 && pathM > EDIT.wanderPathFactor * distanceM(anchor, points[j]!) + EDIT.wanderSlackM) {
+      for (let k = i + 1; k < j; k++) drop.push(k);
+      i = j;
+    } else {
+      i += 1;
+    }
+  }
+  return drop;
+}
+
+/** Everything the GPS clean-up removes: spikes and wander, as sorted point indices. */
+export function findGpsNoise(points: readonly LatLng[]): number[] {
+  return [...new Set([...findSpikes(points), ...findWander(points)])].sort((a, b) => a - b);
+}
+
+/** A path with GPS spikes and wander removed (used when building directions, for any trip). */
+export function cleanPath<T extends LatLng>(points: readonly T[]): T[] {
+  const drop = new Set(findGpsNoise(points));
+  return drop.size ? points.filter((_, i) => !drop.has(i)) : [...points];
+}
+
 export interface TripEdit {
   /** Metres to cut from the start and from the end. */
   trimStartM: number;
   trimEndM: number;
+  /** Remove GPS spikes and wander (see findGpsNoise). */
   removeSpikes: boolean;
   removedStopIds: readonly string[];
 }
@@ -76,7 +126,7 @@ function lengthOf(points: readonly TrackPoint[]): number {
  * it is matched again.
  */
 export function applyEdit(trip: Trip, edit: TripEdit): EditResult {
-  const spikes = new Set(edit.removeSpikes ? findSpikes(trip.points) : []);
+  const spikes = new Set(edit.removeSpikes ? findGpsNoise(trip.points) : []);
   // Old point index → index in the cleaned list.
   const cleanIndex: number[] = [];
   const clean: TrackPoint[] = [];
