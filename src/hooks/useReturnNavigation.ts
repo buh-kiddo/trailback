@@ -8,7 +8,8 @@ import { canReroute, joinPoint, reroutedRoute, rerouteDue } from '../domain/rero
 import { requestReroute } from '../services/matching/osrmRouter.ts';
 import type { Fix, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
-import { keepScreenOn, speak, vibrate } from '../services/device.ts';
+import { keepScreenOn, vibrate } from '../services/device.ts';
+import { say as speak, silence } from '../services/speech.ts';
 import { spokenDistance } from '../domain/format.ts';
 import { saveFieldSession } from '../services/storage/fieldLogStore.ts';
 import { appDescription } from '../services/platform.ts';
@@ -40,6 +41,8 @@ export function useReturnNavigation() {
   const [route, setRoute] = useState<ReturnRoute | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [lastFix, setLastFix] = useState<Fix | null>(null);
+  /** The phone's own accuracy for the last reading (m), before smoothing tightens it. */
+  const [gpsAccuracyM, setGpsAccuracyM] = useState<number | null>(null);
   const [error, setError] = useState<LocationError | null>(null);
   const [voiceOn, setVoiceOn] = useState(() => readPreference(VOICE_KEY));
   const [vibrationOn, setVibrationOn] = useState(() => readPreference(VIBRATION_KEY));
@@ -139,6 +142,7 @@ export function useReturnNavigation() {
       stopSourceRef.current = source.start({
         onFix: (raw) => {
           setError(null);
+          setGpsAccuracyM(raw.accuracy);
           logger.fix(raw);
           if (logger.fixCount % FIELD_LOG.saveEvery === 0) void saveFieldSession(trip.id, logger.session()).catch(() => undefined);
           const step = session.next(raw);
@@ -151,7 +155,7 @@ export function useReturnNavigation() {
           }
           reroute.offSince = p.isOffRoute ? (reroute.offSince ?? raw.timestamp) : undefined;
           if (step.offRouteChanged === false) setRerouting('idle');
-          if (rerouteDue({ mode: session.route.mode, offSince: reroute.offSince, lastAt: reroute.lastAt, count: reroute.count, now: raw.timestamp, busy: reroute.busy })) {
+          if (rerouteDue({ mode: session.route.mode, offSince: reroute.offSince, lastAt: reroute.lastAt, count: reroute.count, now: raw.timestamp, busy: reroute.busy, offsetM: p.offsetM, accuracyM: raw.accuracy })) {
             askForReroute(step.fix, step.headingDeg, p.confirmedM);
           }
           if (step.cues.length) {
@@ -176,12 +180,13 @@ export function useReturnNavigation() {
     setRoute(null);
     setProgress(null);
     setLastFix(null);
+    setGpsAccuracyM(null);
   }, [teardown]);
 
   const toggleVoice = useCallback(() => {
     setVoiceOn((on) => {
       savePreference(VOICE_KEY, !on);
-      if (on) window.speechSynthesis?.cancel();
+      if (on) silence();
       // Speaking from the tap itself also unlocks speech on iPhone, where a page
       // may only start talking from a tap; later prompts then work from GPS updates.
       else speak('Voice on');
@@ -197,5 +202,5 @@ export function useReturnNavigation() {
     });
   }, []);
 
-  return { route, progress, lastFix, error, voiceOn, vibrationOn, startedAt, rerouting, logsSaved, start, stop, toggleVoice, toggleVibration };
+  return { route, progress, lastFix, gpsAccuracyM, error, voiceOn, vibrationOn, startedAt, rerouting, logsSaved, start, stop, toggleVoice, toggleVibration };
 }

@@ -430,3 +430,25 @@ The user asked for all six suggested improvements, one after the other.
 - Repeated GPS errors are logged once.
 
 Tests: 163.
+
+## 17 December 2026: v0.12.1 while the user field-tests
+
+1. **Regression:** the field-test 1–3 simulations, re-run against v0.12, give the same results as before.
+2. **New check: false re-routes in a car.** 20 simulated 6 km drives at each GPS quality, with correlated (drifting) error:
+   - ~5 m of error: 0 off route;
+   - ~10 m of error: 1 off route;
+   - ~15 m of error: 6 off route, and 1 long enough to re-route.
+
+   Re-routing now also requires an offset of at least 2× the phone's accuracy. That brought the very poor case to 0 re-routes (1.5× still let one through).
+3. **Arrival time** (`domain/eta.ts`): from the trip's moving speed (steps between 0.5 and 45 m/s, gaps over 2 min left out, at least 2 min of moving). Clamped to 0.4–2.5× a typical speed for the mode.
+4. **Weak GPS:** `ModeProfile.weakGpsM`. Both hooks expose the phone's raw accuracy.
+5. **iPhone recording tip**, once (`trailback.iphoneTip`).
+6. **Android speech** (`services/speech.ts`): the TextToSpeech plugin through `registerPlugin`, so the code works with or without the package; the browser speech API on the web. `configure-android.mjs` adds the `TTS_SERVICE` query.
+
+**Browser run:**
+- the arrival time;
+- the weak-GPS note appears at ±80 m and clears when GPS recovers;
+- the iPhone tip, with an iPhone user agent, then the "Weak GPS ±70 m" chip;
+- re-routing and log export still work.
+
+Tests: 166.

@@ -24,7 +24,7 @@ const route = assembleRoute({
 });
 
 describe('when to re-route', () => {
-  const base = { mode: 'drive' as const, offSince: 0, lastAt: 0, count: 0, busy: false };
+  const base = { mode: 'drive' as const, offSince: 0, lastAt: 0, count: 0, busy: false, offsetM: 80, accuracyM: 10 };
   it('waits a few seconds off route, then asks', () => {
     assert.equal(rerouteDue({ ...base, now: REROUTE.afterOffMs.drive - 1 }), false);
     assert.equal(rerouteDue({ ...base, offSince: 100_000, lastAt: 0, now: 100_000 + REROUTE.afterOffMs.drive }), true);
@@ -36,6 +36,7 @@ describe('when to re-route', () => {
     assert.equal(rerouteDue({ ...later, lastAt: 200_000 - REROUTE.minGapMs + 1 }), false);
     assert.equal(rerouteDue({ ...later, count: REROUTE.maxPerTrip }), false);
     assert.equal(rerouteDue({ ...later, offSince: undefined }), false);
+    assert.equal(rerouteDue({ ...later, offsetM: 40, accuracyM: 30 }), false, 'within poor GPS’s error: wait');
   });
 });
 

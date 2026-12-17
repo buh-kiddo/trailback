@@ -6,6 +6,7 @@ import { formatDistance, formatDuration } from '../domain/format.ts';
 import { compassName } from '../domain/geo.ts';
 import { lowerFirst, rejoinAdvice, type Progress } from '../domain/guidance.ts';
 import { MODE_PROFILE } from '../domain/modes.ts';
+import { arrivalClock, formatEta } from '../domain/eta.ts';
 import { turnText, type ReturnRoute, type RouteStop } from '../domain/returnRoute.ts';
 import type { LocationError } from '../services/location/LocationSource.ts';
 
@@ -74,13 +75,17 @@ interface NavBannerProps {
   /** The map's rotation (degrees); the arrow is turned to match, so it agrees with the map. */
   mapBearing?: number;
   rerouting?: RerouteStatus;
+  /** The phone's GPS accuracy (m); a note shows under the sign when it is weak for this mode. */
+  gpsAccuracyM?: number | null;
 }
 
 /** Top-of-screen instruction card shown during the way back. */
-export function NavBanner({ route, progress, error, mapBearing = 0, rerouting = 'idle' }: NavBannerProps) {
+export function NavBanner({ route, progress, error, mapBearing = 0, rerouting = 'idle', gpsAccuracyM }: NavBannerProps) {
   const b = bannerFor(route, progress, error, rerouting);
   const rotate = b.rotate === undefined ? undefined : b.rotate - mapBearing;
+  const weak = gpsAccuracyM != null && gpsAccuracyM > MODE_PROFILE[route.mode].weakGpsM && !progress?.hasArrived;
   return (
+    <>
     <div className={`banner banner--${b.tone}`} role="status" aria-live="polite">
       <div className="banner__icon" style={rotate === undefined ? undefined : { transform: `rotate(${rotate}deg)` }}>
         <Icon name={b.icon} size={34} />
@@ -91,6 +96,12 @@ export function NavBanner({ route, progress, error, mapBearing = 0, rerouting = 
         {b.sub && <span className="banner__sub">{b.sub}</span>}
       </div>
     </div>
+    {weak && (
+      <p className="gps-warning" role="status">
+        Weak GPS (±{Math.round(gpsAccuracyM)} m): directions may come late
+      </p>
+    )}
+    </>
   );
 }
 
@@ -134,6 +145,7 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn,
   }
 
   const along = progress?.alongM ?? 0;
+  const remaining = progress?.remainingM ?? route.totalM;
   const pct = Math.min(100, Math.round((along / route.totalM) * 100));
   const nextStop = progress?.nextStop;
 
@@ -141,10 +153,13 @@ export function ReturnScreen({ route, progress, startedAt, voiceOn, vibrationOn,
     <section className="sheet glass" aria-label="Way back">
       <div className="nav-summary">
         <div className="nav-summary__main">
-          <strong>{formatDistance(progress?.remainingM ?? route.totalM)}</strong>
+          <strong>{formatDistance(remaining)}</strong>
           <span>
             to {home.label}
             {home.name !== home.label && ` · ${home.name}`}
+          </span>
+          <span className="nav-summary__eta" title={formatEta(remaining, route.speedMps)}>
+            Arrive about {arrivalClock(remaining, route.speedMps)}
           </span>
         </div>
         <button

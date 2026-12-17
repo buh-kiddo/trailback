@@ -6,12 +6,14 @@ interface GpsBadgeProps {
   fix: Fix | null;
   error: LocationError | null;
   active: boolean;
+  /** The phone's own accuracy (m) when known; smoothing makes `fix.accuracy` look better than the GPS is. */
+  rawAccuracyM?: number | null;
   /** When given and GPS is not running, the chip becomes a "Turn on GPS" button. */
   onTurnOn?: () => void;
 }
 
 /** GPS quality chip: green ≤ 15 m, amber ≤ 40 m, red worse or failing. */
-export function GpsBadge({ fix, error, active, onTurnOn }: GpsBadgeProps) {
+export function GpsBadge({ fix, error, active, rawAccuracyM, onTurnOn }: GpsBadgeProps) {
   if (!active && onTurnOn) {
     return (
       <button className="chip chip--button glass" onClick={onTurnOn}>
@@ -30,8 +32,9 @@ export function GpsBadge({ fix, error, active, onTurnOn }: GpsBadgeProps) {
     tone = 'wait';
     text = 'Searching…';
   } else if (active && fix) {
-    tone = fix.accuracy <= 15 ? 'good' : fix.accuracy <= 40 ? 'fair' : 'bad';
-    text = `GPS ±${Math.round(fix.accuracy)} m`;
+    const accuracy = rawAccuracyM ?? fix.accuracy;
+    tone = accuracy <= 15 ? 'good' : accuracy <= 40 ? 'fair' : 'bad';
+    text = `${tone === 'bad' ? 'Weak GPS' : 'GPS'} ±${Math.round(accuracy)} m`;
   }
   return (
     <div className={`chip glass gps--${tone}`} role="status" aria-live="polite">

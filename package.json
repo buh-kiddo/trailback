@@ -1,6 +1,6 @@
 {
   "name": "trailback",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "private": true,
   "description": "Record a trip through several stops, then get guided back the exact way you came.",
   "type": "module",
@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^1.2.26",
+    "@capacitor-community/text-to-speech": "^6.1.0",
     "@capacitor/android": "^7.0.0",
     "@capacitor/core": "^7.0.0",
     "@capacitor/local-notifications": "^7.0.0",

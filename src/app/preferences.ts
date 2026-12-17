@@ -2,6 +2,7 @@
 
 export const COMPASS_KEY = 'trailback.compass';
 export const BATTERY_TIP_KEY = 'trailback.batteryTip';
+export const IPHONE_TIP_KEY = 'trailback.iphoneTip';
 
 /** Reads an on/off setting; off by default. */
 export function readFlag(key: string): boolean {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapView } from './components/MapView.tsx';
 import { pinsFor } from './app/mapLayers.ts';
-import { BATTERY_TIP_KEY, COMPASS_KEY, readFlag, writeFlag } from './app/preferences.ts';
+import { BATTERY_TIP_KEY, COMPASS_KEY, IPHONE_TIP_KEY, readFlag, writeFlag } from './app/preferences.ts';
 import { useTripServices } from './app/useTripServices.ts';
 import { useFieldLogs } from './app/useFieldLogs.ts';
 import { useIncomingTrips } from './app/useIncomingTrips.ts';
@@ -36,7 +36,7 @@ import { tripPath, type LatLng, type Stop, type StopDetails, type Trip } from '.
 import { inferTravelMode, pathLength, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
 import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
 import { openAppSettings } from './services/location/nativeLocationSource.ts';
-import { isNativeApp } from './services/platform.ts';
+import { isIPhone, isNativeApp } from './services/platform.ts';
 import { MATCH_PROVIDER } from './services/matching/osrmMatcher.ts';
 import { clearOfflineMaps, forgetOfflineRecord, offlineRecords } from './services/maps/offlineMaps.ts';
 import { createSimulatedLocationSource } from './services/location/simulatedLocationSource.ts';
@@ -216,6 +216,19 @@ export function App({ repo }: { repo: TripRepository }) {
         actions: [{ label: 'Not now' }, { label: 'Open settings', tone: 'primary', onSelect: openAppSettings }],
       });
     }
+    // iPhone website, first recording: Safari stops GPS for web pages when the screen locks or
+    // another app comes to the front. Say how to avoid gaps before they happen. Shown once.
+    if (!isNativeApp() && isIPhone() && !readFlag(IPHONE_TIP_KEY)) {
+      writeFlag(IPHONE_TIP_KEY, true);
+      setDialog({
+        title: 'Keep Trailback on screen',
+        message:
+          'On iPhone, Safari stops GPS for websites when the screen locks or you switch to another app, which leaves gaps in the recording. ' +
+          'While recording, keep Trailback open and set Auto-Lock to Never (Settings → Display & Brightness → Auto-Lock); set it back afterwards. ' +
+          'Gaps are filled by road when you save, but your own route is more accurate.',
+        actions: [{ label: 'Got it', tone: 'primary' }],
+      });
+    }
   };
 
   // Website: phones stop GPS for web pages while the screen is off. If that happened during a
@@ -239,7 +252,7 @@ export function App({ repo }: { repo: TripRepository }) {
           message:
             'Phones stop GPS for websites when the screen is off or you switch app, so part of this trip was not recorded. ' +
             'When you save, Trailback fills the gap with the road route. ' +
-            (/iPhone|iPad/.test(navigator.userAgent)
+            (isIPhone()
               ? 'Keep Trailback open while recording, with Auto-Lock set to Never (Settings → Display & Brightness); set it back afterwards.'
               : 'To record with the screen off, use the Trailback Android app.'),
           actions: [{ label: 'OK', tone: 'primary' }],
@@ -767,10 +780,11 @@ export function App({ repo }: { repo: TripRepository }) {
         {mode === 'home' && <Brand />}
         {mode === 'recording' && recorder.recording && <RecordingPill startedAt={recorder.recording.startedAt} />}
         {mode === 'returning' && nav.route ? (
-          <NavBanner route={nav.route} progress={nav.progress} error={nav.error} mapBearing={mapBearing} rerouting={nav.rerouting} />
+          <NavBanner route={nav.route} progress={nav.progress} error={nav.error} mapBearing={mapBearing} rerouting={nav.rerouting} gpsAccuracyM={nav.gpsAccuracyM} />
         ) : (
           <GpsBadge
             fix={activeFix}
+            rawAccuracyM={mode === 'recording' ? recorder.gpsAccuracyM : null}
             error={activeError}
             active={mode !== 'home' || preview.active}
             onTurnOn={mode === 'home' ? turnOnGps : undefined}

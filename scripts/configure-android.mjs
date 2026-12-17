@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Prepares the generated Android project (from `npx cap add android`) for Trailback:
- *  1. location, foreground-service, notification and vibration permissions in AndroidManifest.xml;
+ *  1. location, foreground-service, notification and vibration permissions in AndroidManifest.xml,
+ *     and the text-to-speech query (spoken directions);
  *  2. the name of the "recording" notification channel;
  *  3. version name/code from package.json and the CI run number, so new builds install over old ones;
  *  4. a fixed signing key, so updates keep the same signature (and your saved trips).
@@ -37,6 +38,10 @@ const additions = [
   ...(manifest.includes('android.hardware.location.gps')
     ? []
     : ['    <uses-feature android:name="android.hardware.location.gps" android:required="false" />']),
+  // Android 11+: the app must declare that it looks for a text-to-speech engine (spoken directions).
+  ...(manifest.includes('android.intent.action.TTS_SERVICE')
+    ? []
+    : ['    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>']),
 ];
 if (additions.length) {
   manifest = manifest.replace(/(\s*)<\/manifest>\s*$/, `\n${additions.join('\n')}\n</manifest>\n`);

@@ -32,3 +32,7 @@ Off route, guidance says how far the path is and in which direction ("The path i
   - at 5 km: a 347 m loop;
   - at 20 km: a 2.6 km highway turnaround;
   - at 12 km: no road ran the car's way nearby, and the request without the heading found the route.
+
+## Amendment (v0.12.1)
+
+Re-routing also requires the user to be more than 2× the phone's own GPS accuracy from the route. In simulated drives with very poor GPS (±30 m), this removed the one false re-route in 20, without delaying real ones (a wrong road soon puts the car well beyond that).

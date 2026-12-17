@@ -9,6 +9,12 @@ export function isNativeApp(): boolean {
   }
 }
 
+/** iPhone or iPad (iPadOS reports itself as a Mac, but with a touch screen). */
+export function isIPhone(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 declare const __APP_VERSION__: string | undefined;
 
 /** Version and platform for field-test logs, e.g. "0.12.0 web (iPhone; iOS 18_1)". */

@@ -21,6 +21,8 @@ export const REROUTE = {
   afterOffMs: { drive: 8000, ride: 10000 } as Record<'drive' | 'ride', number>,
   /** Rejoin the route this far beyond the furthest point reached (m). */
   aheadM: { drive: 400, ride: 200 } as Record<'drive' | 'ride', number>,
+  /** Only this many times the phone's GPS accuracy away from the route: poor GPS alone must not re-route. */
+  accuracyFactor: 2,
   /** At least this long between re-routes (ms). */
   minGapMs: 20000,
   /** Never more than this many re-routes in one trip (fair use of the free routing service). */
@@ -47,8 +49,12 @@ export function rerouteDue(input: {
   now: number;
   /** A request is already running. */
   busy: boolean;
+  /** How far from the route now (m), and the phone's own accuracy for this reading (m). */
+  offsetM: number;
+  accuracyM: number;
 }): boolean {
   if (!canReroute(input.mode) || input.offSince === undefined || input.busy) return false;
+  if (input.offsetM < input.accuracyM * REROUTE.accuracyFactor) return false;
   if (input.count >= REROUTE.maxPerTrip) return false;
   return input.now - input.offSince >= REROUTE.afterOffMs[input.mode] && input.now - input.lastAt >= REROUTE.minGapMs;
 }
@@ -119,5 +125,6 @@ export function reroutedRoute(route: ReturnRoute, detour: NamedPath, join: JoinP
     stops: route.stops.filter((s) => s.at > join.atM),
     destination: route.destination,
     streetSource: names.some(Boolean) ? { path: line, names } : undefined,
+    speedMps: route.speedMps,
   });
 }

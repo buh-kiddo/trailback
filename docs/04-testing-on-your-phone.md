@@ -119,6 +119,10 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 42 | Drive or ride a way back and leave it on purpose (take a wrong turn). Within about 10 s: *Finding a new route…*, then "New route." and directions back onto the way. | |
 | 43 | A drive whose way back has a shorter alternative: **Take me back** asks *Which way back?* with both on the map; the choice is used for directions. | |
 | 44 | With GPS dropping out (an underpass), the *Can't find you yet* help appears at most once per recording or way back. | |
+| 45 | On the way back, under the distance: *Arrive about 19:42*; the time is sensible for how you travelled out. | |
+| 46 | With poor GPS (indoors, under trees): *Weak GPS (±… m)* under the sign while guiding, and *Weak GPS ±… m* on the chip while recording. It goes away outside. | |
+| 47 | **Android app** (after installing the speech plugin): directions are spoken. | |
+| 48 | **iPhone website**, first recording: the *Keep Trailback on screen* tip appears once. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

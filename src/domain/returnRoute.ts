@@ -5,6 +5,7 @@ import { cleanPath } from './tripEdit.ts';
 import { segmentNames, streetAt, streetSpans, type StreetSpan } from './streets.ts';
 import { inferTravelMode } from './mapMatching.ts';
 import { needsLegalReturn } from './legalReturn.ts';
+import { ETA, tripSpeed } from './eta.ts';
 import { tripPath, type LatLng, type TravelMode, type Trip } from './types.ts';
 
 /** Spacing (m) of the evenly resampled return path. */
@@ -65,6 +66,8 @@ export interface ReturnRoute {
   streets: StreetSpan[];
   /** The final destination (the trip's first stop, A). */
   destination: RouteStop;
+  /** Expected speed (m/s), for the arrival time (domain/eta.ts). */
+  speedMps: number;
 }
 
 /**
@@ -105,6 +108,7 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
       ? { label: first.label, name: first.name, note: first.note, photoId: first.photoId, position: { lat: first.lat, lng: first.lng } }
       : undefined,
     streetSource,
+    speedMps: tripSpeed(trip, mode),
   });
 }
 
@@ -128,6 +132,8 @@ export function assembleRoute(input: {
   destination: UnplacedStop | undefined;
   /** A line with a street name for each of its segments, if known. */
   streetSource?: { path: readonly LatLng[]; names: readonly string[] } | undefined;
+  /** Expected speed (m/s); a typical one for the mode if not given. */
+  speedMps?: number;
 }): ReturnRoute {
   const path = resample(input.line, RETURN_STEP_M);
   if (path.length < 2) throw new Error('Trip is too short to navigate');
@@ -162,6 +168,7 @@ export function assembleRoute(input: {
     turns,
     streets,
     destination,
+    speedMps: input.speedMps ?? ETA.typicalMps[input.mode],
   };
 }
 

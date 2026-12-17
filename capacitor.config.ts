@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#eef1f6',
   // Identifies the app to the map and routing services, as their usage policies ask.
-  appendUserAgent: 'Trailback/0.12.0 (+https://github.com/buh-kiddo/trailback)',
+  appendUserAgent: 'Trailback/0.12.1 (+https://github.com/buh-kiddo/trailback)',
   android: {
     // Needed by the background-geolocation plugin: without it, location
     // updates stop after about five minutes in the background.

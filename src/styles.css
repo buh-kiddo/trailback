@@ -338,6 +338,14 @@ button { font: inherit; color: inherit; }
 .banner__text { display: block; font-size: 19px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
 .banner__sub { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; margin-top: 2px; }
 .topbar--nav { display: block; }
+/* Under the sign while GPS is too poor to trust: says why directions may lag. */
+.gps-warning {
+  margin: 8px auto 0; width: fit-content; max-width: 100%;
+  padding: 6px 12px; border-radius: 999px;
+  background: var(--surface-solid); color: var(--text); box-shadow: var(--shadow-md);
+  font-size: 13px; font-weight: 600;
+}
+.gps-warning::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--record); margin-right: 8px; vertical-align: 1px; }
 
 .progress { display: grid; gap: 8px; }
 .progress__bar { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2); }
@@ -356,6 +364,7 @@ button { font: inherit; color: inherit; }
 .nav-summary__main { flex: 1; }
 .nav-summary__main strong { display: block; font: 400 34px/1.05 var(--display); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
 .nav-summary__main span { font-size: 14px; color: var(--muted); font-weight: 500; }
+.nav-summary__main .nav-summary__eta { display: block; color: var(--text); font-weight: 600; margin-top: 2px; }
 
 .arrived { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 6px 0; }
 .arrived__badge {

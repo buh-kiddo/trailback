@@ -30,6 +30,8 @@ export interface StartRecordingOptions {
 export function useRecording(repo: TripRepository) {
   const [recording, setRecording] = useState<Recording | null>(null);
   const [lastFix, setLastFix] = useState<Fix | null>(null);
+  /** The phone's own accuracy for the last reading (m), before smoothing tightens it. */
+  const [gpsAccuracyM, setGpsAccuracyM] = useState<number | null>(null);
   const [error, setError] = useState<LocationError | null>(null);
   /** "You've been here 3 minutes: mark it as a stop?" */
   const [suggestion, setSuggestion] = useState<DwellSuggestion | null>(null);
@@ -75,6 +77,7 @@ export function useRecording(repo: TripRepository) {
       stopSourceRef.current = source.start({
         onFix: (raw) => {
           setError(null);
+          setGpsAccuracyM(raw.accuracy);
           logger.fix(raw);
           if (logger.fixCount % FIELD_LOG.saveEvery === 0) void saveFieldSession(tripId, logger.session()).catch(() => undefined);
           const fixIndex = fixCount;
@@ -180,7 +183,7 @@ export function useRecording(repo: TripRepository) {
     update(null);
   }, [repo, teardown, update]);
 
-  return { recording, lastFix, error, suggestion, logsSaved, start, addStop, dismissSuggestion, setMode, finish, discard };
+  return { recording, lastFix, gpsAccuracyM, error, suggestion, logsSaved, start, addStop, dismissSuggestion, setMode, finish, discard };
 }
 
 /**

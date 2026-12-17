@@ -2,6 +2,26 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.1] - 2026-12-17
+
+### Added
+- **Arrival time** on the way back: "Arrive about 19:42" under the distance. It's estimated from your own moving speed on the way out (time at stops and standing still left out); shared trips use a typical speed for the mode.
+- **Weak GPS warning.**
+  - While guiding: a note under the sign when the phone's accuracy is worse than 30 m walking, 40 m riding or 50 m driving ("Weak GPS (±80 m): directions may come late").
+  - While recording: the GPS chip says "Weak GPS ±70 m".
+  - Both use the phone's own figure, not the smoothed one.
+- **iPhone tip** on the first recording on the website: keep Trailback open and set Auto-Lock to Never, because Safari stops GPS for websites when the screen locks.
+- **Spoken directions in the Android app.** The Android WebView has no web speech, so the app was silent. It now uses the phone's text-to-speech engine through `@capacitor-community/text-to-speech` (v6, for Capacitor 7). **Install it once:** `npm install @capacitor-community/text-to-speech@^6`. Until then the app is silent, as before. The Android build declares the speech-engine query that Android 11+ requires.
+
+### Changed
+- **Re-routing waits for good GPS:** it now also needs the car to be more than twice the phone's accuracy from the route ([ADR 0019](docs/decisions/0019-re-routing-for-vehicles.md)). In simulated drives with very poor GPS (about 15 m of error, accuracy ±30 m), one drive in 20 re-routed by mistake before; none now. Real wrong turns still re-route as before.
+
+### Checked
+- The earlier field-test simulations, re-run on v0.12:
+  - turn timing and corner returns unchanged;
+  - missed turns still noticed after 21–31 m;
+  - no false "off route" in 320 walks.
+
 ## [0.12.0] - 2026-12-17
 
 ### Added
