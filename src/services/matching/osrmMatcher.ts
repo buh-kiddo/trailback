@@ -4,11 +4,13 @@ import {
   chunkWithOverlap,
   MATCHING,
   OSRM_PROFILE,
-  parseMatchResponse,
-  stitchPaths,
+  parseNamedMatchResponse,
+  stitchNamed,
   thinTrack,
+  type NamedPath,
 } from '../../domain/mapMatching.ts';
-import type { LatLng, MatchedRoute, TrackPoint, TravelMode } from '../../domain/types.ts';
+import { compressStreets } from '../../domain/streets.ts';
+import type { MatchedRoute, TrackPoint, TravelMode } from '../../domain/types.ts';
 
 /**
  * Snaps a recorded track to roads and paths using OSRM's `match` service on the
@@ -50,7 +52,7 @@ export async function snapToRoads(points: readonly TrackPoint[], mode: TravelMod
   const chunks = chunkWithOverlap(thinTrack(points), MATCHING.maxPointsPerRequest);
   if (chunks.length === 0) throw new MatchingError('poor-match', 'The trip is too short to snap.');
 
-  const parts: LatLng[][] = [];
+  const parts: NamedPath[] = [];
   let matchedChunks = 0;
   let networkFailures = 0;
 
@@ -64,7 +66,7 @@ export async function snapToRoads(points: readonly TrackPoint[], mode: TravelMod
       return null;
     });
     if (matched) matchedChunks += 1;
-    parts.push(matched ?? chunk.map(({ lat, lng }) => ({ lat, lng })));
+    parts.push(matched ?? { path: chunk.map(({ lat, lng }) => ({ lat, lng })), names: chunk.map(() => '') });
     options.onProgress?.(i + 1, chunks.length);
   }
 
@@ -74,14 +76,15 @@ export async function snapToRoads(points: readonly TrackPoint[], mode: TravelMod
       : new MatchingError('poor-match', 'No roads or paths matched this trip.');
   }
 
-  const path = stitchPaths(parts);
+  const { path, names } = stitchNamed(parts);
   const { accepted } = assessMatch(points, path);
   if (!accepted) throw new MatchingError('poor-match', 'The snapped route did not resemble the recording, so the GPS line was kept.');
 
-  return { path, mode, provider: MATCH_PROVIDER.name, matchedAt: Date.now(), coverage: matchedChunks / chunks.length };
+  const route: MatchedRoute = { path, mode, provider: MATCH_PROVIDER.name, matchedAt: Date.now(), coverage: matchedChunks / chunks.length };
+  return names.some(Boolean) ? { ...route, streets: compressStreets(names) } : route;
 }
 
-async function matchChunk(chunk: readonly TrackPoint[], mode: TravelMode, signal?: AbortSignal): Promise<LatLng[] | null> {
+async function matchChunk(chunk: readonly TrackPoint[], mode: TravelMode, signal?: AbortSignal): Promise<NamedPath | null> {
   const { coordinates, query } = buildMatchQuery(chunk);
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), REQUEST_TIMEOUT_MS);
@@ -91,7 +94,7 @@ async function matchChunk(chunk: readonly TrackPoint[], mode: TravelMode, signal
     const response = await fetch(`${MATCH_PROVIDER.endpoint(mode)}${coordinates}?${query}`, { signal: timeout.signal });
     // A 400 with code "NoMatch"/"TooBig" is a normal "couldn't match", not a network failure.
     const body: unknown = await response.json().catch(() => null);
-    return parseMatchResponse(body);
+    return parseNamedMatchResponse(body);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);

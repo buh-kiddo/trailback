@@ -39,4 +39,13 @@ describe('createStopDetector', () => {
     const found = run((s) => (s < 400 ? 0 : s < 460 ? (s - 400) * 3 : 500), 900);
     assert.equal(found.length, 2);
   });
+
+  it('waits longer when the travel mode asks (driving: a traffic jam is not a stop)', () => {
+    const d = createStopDetector();
+    let suggestedAt: number | null = null;
+    for (let s = 0; s <= 600 && suggestedAt === null; s += 5) {
+      if (d.next(fix(0, s), [], 6)) suggestedAt = s;
+    }
+    assert.ok(suggestedAt !== null && suggestedAt >= 360, `suggested at ${suggestedAt}s, expected after 6 minutes`);
+  });
 });

@@ -106,6 +106,10 @@ Do a first run on foot somewhere familiar, then by car or motorbike.
 | 29 | *Follow trip* → *Simulate*: guidance runs from A to the last stop; the last stop's pin is green; arrival says *Arrived at…*. | |
 | 30 | In the Android app: *Backup & import* → *Paste a shared link*, paste the WhatsApp message: the trip is offered. | |
 | 31 | *Backup & import* → *Restore or open GPX*: pick a .gpx from another app; it appears as a trip to follow. | |
+| 32 | Record a walk on named streets, save it (with signal), take it back: turns say "onto <street>" and the banner shows "Continue on <street>". | |
+| 33 | An older snapped trip: trip menu shows *Snap again to add street names*; after it, names appear. | |
+| 34 | Trip menu → *Edit*: drag *Cut from the start*; the cut part turns grey on the map. Untick a stop, save: stops are re-lettered. | |
+| 35 | While recording, pick *Drive*: the saved trip's menu says *Driving*, and on the way back the first turn warning comes about 400 m before. | |
 
 Record problems with the phone model, browser and what happened. The thresholds that control behaviour are listed under "Tuning values" in [02-architecture.md](02-architecture.md).
 

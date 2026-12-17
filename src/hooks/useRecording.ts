@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addFix, finishRecording, markStop, startRecording, type Recording } from '../domain/recorder.ts';
 import { createSmoother } from '../domain/smoothing.ts';
-import { createStopDetector, type DwellSuggestion } from '../domain/stopDetector.ts';
-import type { Fix, StopDetails, Trip } from '../domain/types.ts';
+import { createStopDetector, DWELL, type DwellSuggestion } from '../domain/stopDetector.ts';
+import { MODE_PROFILE } from '../domain/modes.ts';
+import type { Fix, StopDetails, TravelMode, Trip } from '../domain/types.ts';
 import type { LocationError, LocationSource } from '../services/location/LocationSource.ts';
 import type { TripRepository } from '../services/storage/tripRepository.ts';
 import { buzz, newId, requestWakeLock } from '../services/device.ts';
@@ -67,7 +68,9 @@ export function useRecording(repo: TripRepository) {
           const current = recordingRef.current;
           if (!fix || !current) return; // a GPS glitch, or not recording
           setLastFix(fix);
-          const dwell = detector.next(fix, current.stops);
+          // Driving waits longer before suggesting a stop, so a traffic jam doesn't count.
+          const dwellMinutes = current.mode ? MODE_PROFILE[current.mode].dwellMinutes : DWELL.minMinutes;
+          const dwell = detector.next(fix, current.stops, dwellMinutes);
           if (dwell) {
             setSuggestion(dwell);
             buzz(120);
@@ -110,6 +113,18 @@ export function useRecording(repo: TripRepository) {
 
   const dismissSuggestion = useCallback(() => setSuggestion(null), []);
 
+  /** Walk, ride or drive; undefined = decide from the speed when saving. Can change mid-recording. */
+  const setMode = useCallback(
+    (mode: TravelMode | undefined) => {
+      const current = recordingRef.current;
+      if (!current) return;
+      const next: Recording = { ...current, mode };
+      if (!mode) delete next.mode;
+      update(next);
+    },
+    [update],
+  );
+
   /** Stops recording and saves the trip. Throws if fewer than two points were recorded. */
   const finish = useCallback(
     (name: string): Trip => {
@@ -133,5 +148,5 @@ export function useRecording(repo: TripRepository) {
     update(null);
   }, [repo, teardown, update]);
 
-  return { recording, lastFix, error, suggestion, start, addStop, dismissSuggestion, finish, discard };
+  return { recording, lastFix, error, suggestion, start, addStop, dismissSuggestion, setMode, finish, discard };
 }

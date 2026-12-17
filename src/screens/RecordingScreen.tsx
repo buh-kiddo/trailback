@@ -5,6 +5,8 @@ import { formatDistance, formatDuration } from '../domain/format.ts';
 import { stopLabel, type Recording } from '../domain/recorder.ts';
 import { useNow } from '../hooks/useNow.ts';
 import type { DwellSuggestion } from '../domain/stopDetector.ts';
+import { MODE_SHORT_LABEL, TRAVEL_MODES } from '../domain/modes.ts';
+import type { TravelMode } from '../domain/types.ts';
 import type { LocationError } from '../services/location/LocationSource.ts';
 
 /** Floating pill (top-left) showing that recording is live, with elapsed time. */
@@ -29,10 +31,22 @@ interface RecordingScreenProps {
   suggestion: DwellSuggestion | null;
   onMarkStop: () => void;
   onDismissSuggestion: () => void;
+  /** Walk, ride or drive; undefined = Auto (worked out from the speed). */
+  onModeChange: (mode: TravelMode | undefined) => void;
   onFinish: () => void;
 }
 
-export function RecordingScreen({ recording, error, isDemo, backgroundCapable, suggestion, onMarkStop, onDismissSuggestion, onFinish }: RecordingScreenProps) {
+export function RecordingScreen({
+  recording,
+  error,
+  isDemo,
+  backgroundCapable,
+  suggestion,
+  onMarkStop,
+  onDismissSuggestion,
+  onModeChange,
+  onFinish,
+}: RecordingScreenProps) {
   const now = useNow();
   const { stops } = recording;
 
@@ -83,6 +97,8 @@ export function RecordingScreen({ recording, error, isDemo, backgroundCapable, s
         <p className="note">Waiting for GPS. Your starting point will be saved as stop A.</p>
       )}
 
+      <ModePicker mode={recording.mode} onChange={onModeChange} />
+
       <div className="row">
         <button className="btn" onClick={onMarkStop} disabled={recording.points.length === 0}>
           <Icon name="pin" /> Mark stop
@@ -100,5 +116,32 @@ export function RecordingScreen({ recording, error, isDemo, backgroundCapable, s
             : 'Keep the screen on. Phones pause location for web apps when locked.'}
       </p>
     </section>
+  );
+}
+
+/**
+ * How you're travelling. It picks the road network for snapping and how early
+ * turns are announced on the way back (modes.ts). Auto works it out from your speed.
+ */
+function ModePicker({ mode, onChange }: { mode: TravelMode | undefined; onChange: (mode: TravelMode | undefined) => void }) {
+  const options: { value: TravelMode | undefined; label: string }[] = [
+    { value: undefined, label: 'Auto' },
+    ...TRAVEL_MODES.map((m) => ({ value: m, label: MODE_SHORT_LABEL[m] })),
+  ];
+  return (
+    <div className="segmented" role="radiogroup" aria-label="How are you travelling?">
+      {options.map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          role="radio"
+          aria-checked={mode === o.value}
+          className={`segmented__option${mode === o.value ? ' segmented__option--on' : ''}`}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }

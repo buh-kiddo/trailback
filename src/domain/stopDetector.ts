@@ -26,8 +26,11 @@ export interface DwellSuggestion {
 }
 
 export interface StopDetector {
-  /** Feeds a (smoothed) fix; returns a suggestion the moment a pause qualifies, else null. */
-  next(fix: Fix, existingStops: readonly LatLng[]): DwellSuggestion | null;
+  /**
+   * Feeds a (smoothed) fix; returns a suggestion the moment a pause qualifies, else null.
+   * `minMinutes` can change during a recording (the travel mode sets it, see modes.ts).
+   */
+  next(fix: Fix, existingStops: readonly LatLng[], minMinutes?: number): DwellSuggestion | null;
 }
 
 export function createStopDetector(): StopDetector {
@@ -36,7 +39,7 @@ export function createStopDetector(): StopDetector {
   let suggestedAt: LatLng | null = null;
 
   return {
-    next(fix, existingStops) {
+    next(fix, existingStops, minMinutes = DWELL.minMinutes) {
       if (suggestedAt) {
         if (distanceM(suggestedAt, fix) < DWELL.leaveRadiusM) return null;
         suggestedAt = null;
@@ -51,7 +54,7 @@ export function createStopDetector(): StopDetector {
       anchor.count += 1;
 
       const minutes = (fix.timestamp - anchor.since) / 60_000;
-      if (minutes < DWELL.minMinutes) return null;
+      if (minutes < minMinutes) return null;
 
       const position = { lat: anchor.sumLat / anchor.count, lng: anchor.sumLng / anchor.count };
       const since = anchor.since;

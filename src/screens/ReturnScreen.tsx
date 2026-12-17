@@ -3,8 +3,9 @@ import { Stat } from '../components/Stat.tsx';
 import { StopThumb } from '../components/StopsList.tsx';
 import { formatDistance, formatDuration } from '../domain/format.ts';
 import { compassName } from '../domain/geo.ts';
-import { GUIDANCE, rejoinAdvice, type Progress } from '../domain/guidance.ts';
-import type { ReturnRoute, RouteStop } from '../domain/returnRoute.ts';
+import { lowerFirst, rejoinAdvice, type Progress } from '../domain/guidance.ts';
+import { MODE_PROFILE } from '../domain/modes.ts';
+import { turnText, type ReturnRoute, type RouteStop } from '../domain/returnRoute.ts';
 import type { LocationError } from '../services/location/LocationSource.ts';
 
 interface BannerContent {
@@ -38,16 +39,22 @@ function bannerFor(route: ReturnRoute, progress: Progress | null, error: Locatio
   }
   const turn = progress.nextTurn;
   const toTurn = turn ? turn.at - progress.alongM : Infinity;
-  if (turn && toTurn <= GUIDANCE.turnPreviewM) {
-    return { tone: 'go', icon: turnIconName(turn.kind, turn.side), big: formatDistance(toTurn), text: turn.instruction, sub: `Towards ${home}` };
+  if (turn && toTurn <= MODE_PROFILE[route.mode].turnPreviewM) {
+    return {
+      tone: 'go',
+      icon: turnIconName(turn.kind, turn.side),
+      big: formatDistance(toTurn),
+      text: turn.instruction,
+      sub: turn.street ? `onto ${turn.street}` : `Towards ${home}`,
+    };
   }
   return {
     tone: 'go',
     icon: 'compass',
     rotate: progress.headingDeg,
     big: formatDistance(turn ? toTurn : progress.remainingM),
-    text: `Continue ${compassName(progress.headingDeg)}`,
-    sub: turn ? `Then ${turn.instruction.toLowerCase()}` : `Straight on to ${home}`,
+    text: progress.street ? `Continue on ${progress.street}` : `Continue ${compassName(progress.headingDeg)}`,
+    sub: turn ? `Then ${lowerFirst(turnText(turn))}` : `Straight on to ${home}`,
   };
 }
 

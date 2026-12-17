@@ -241,3 +241,39 @@ Picked improvement #2 next because it strengthens the three v0.3 features: clean
    - A third phone pasted the whole message into *Paste a shared link*, and opened an OsmAnd-style GPX file.
    - No errors.
 8. **Fixed on the way:** the next-stop card's letter badge (shown when a stop has a note but no photo) was pushed into a corner by a CSS rule meant for the text.
+
+## 17 December 2026: v0.9 street names, trip editing, travel modes
+
+1. **Travel modes** (`domain/modes.ts`):
+   - The off-route corridor, arrival radius and turn-warning distances moved from fixed constants into a profile per mode. The route carries its mode.
+   - The recording screen has an Auto / Walk / Ride / Drive picker, and the choice is saved on the trip.
+   - The stop suggestion waits 6 minutes when driving.
+   - Tested:
+     - On a 2 km L-shaped trip, the first turn warning came at about 110 m walking and about 400 m driving.
+     - 45 m beside the road is off route on foot but not in a car.
+     - The chosen mode is saved; the drive wait is 6 minutes.
+2. **Street names** ([ADR 0014](decisions/0014-street-names-from-map-matching.md)):
+   - `steps=true` is added to the match request. `parseNamedMatchResponse` builds the path from steps with names and falls back to the overall geometry.
+   - `stitchNamed` keeps names aligned across request chunks; `domain/streets.ts` handles the runs.
+   - **Bug found by the tests:** naming by nearest point gave a corner the old road's name, because road data has few points on straight roads. Names now follow segments.
+   - Tested against a response in OSRM's documented shape:
+     - The names are read correctly, using the road number when a road has no name.
+     - The way back says "Turn right onto Moi Avenue", and following forward says "left onto A104".
+     - The voice says "In 100 metres, turn right onto Moi Avenue."
+     - Trips without names are unchanged.
+   - I couldn't call the live service from my test machine; check row 32 on the phone.
+3. **Trip editing** (`domain/tripEdit.ts`, `components/TripEditor.tsx`):
+   - Spike detection catches single and double spikes, but not a real U-turn at a dead end.
+   - Trimming has half a metre of slack, so exact cuts don't lose a point to rounding.
+   - Stops are kept, moved or dropped and then re-lettered.
+   - The editor previews on the map: the kept part in red over the original in grey.
+   - Photos of dropped stops are deleted.
+4. **Browser check:**
+   - A snapped trip with names gave this banner sequence on the way back:
+     - "Continue on A104 · Then turn right onto Moi Avenue"
+     - "Turn right onto Moi Avenue"
+     - "Continue on Moi Avenue"
+     - "You're back at Office"
+   - The editor found the one spike. Cutting 100 m and unticking "Bank" saved a 500 m trip with stops A and B.
+   - Picking *Drive* while recording saved the trip as a drive.
+   - No errors.

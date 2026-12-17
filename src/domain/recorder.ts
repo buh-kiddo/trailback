@@ -1,5 +1,5 @@
 import { distanceM } from './geo.ts';
-import type { Fix, Stop, StopDetails, TrackPoint, Trip } from './types.ts';
+import type { Fix, Stop, StopDetails, TrackPoint, TravelMode, Trip } from './types.ts';
 
 /** Tuning for which GPS fixes are kept. Values chosen for walking through driving. */
 export const TRACK_FILTER = {
@@ -31,6 +31,8 @@ export function evaluateFix(previous: TrackPoint | undefined, fix: Fix): FixDeci
 /** In-progress recording. Treated as immutable: every operation returns a new object. */
 export interface Recording {
   startedAt: number;
+  /** Chosen while recording (v0.9). Unset means "work it out from the speed" when saving. */
+  mode?: TravelMode;
   points: TrackPoint[];
   stops: Stop[];
   distanceM: number;
@@ -114,6 +116,7 @@ export function finishRecording(rec: Recording, name: string, now: number, id: s
     distanceM: Math.round(withEnd.distanceM),
     points: withEnd.points,
     stops: withEnd.stops,
+    ...(rec.mode ? { travelMode: rec.mode } : {}),
   };
 }
 

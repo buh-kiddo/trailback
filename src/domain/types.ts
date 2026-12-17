@@ -1,3 +1,5 @@
+import type { StreetRun } from './streets.ts';
+
 /** A geographic coordinate in decimal degrees (WGS-84). */
 export interface LatLng {
   lat: number;
@@ -53,6 +55,8 @@ export interface MatchedRoute {
   matchedAt: number;
   /** Share of the track (0–1) that could be matched; the rest keeps the raw GPS line. */
   coverage: number;
+  /** Added in v0.9: street names along `path` (missing on trips snapped by earlier versions). */
+  streets?: StreetRun[];
 }
 
 /** A finished, saved recording. */

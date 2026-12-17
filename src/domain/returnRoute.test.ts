@@ -4,7 +4,7 @@ import { buildReturnRoute, describeTurn } from './returnRoute.ts';
 import { locateOnRoute, instructionFor } from './guidance.ts';
 import { combinePatterns, dueCues, duePrompts, vibrationFor } from './announcer.ts';
 import { formatDistance } from './format.ts';
-import { addFix, finishRecording, markStop, startRecording } from './recorder.ts';
+import { addFix, finishRecording, markStop, startRecording, type Recording } from './recorder.ts';
 import { sampleTrack } from './sampleRoute.ts';
 import type { Fix, LatLng, Trip } from './types.ts';
 
@@ -26,7 +26,7 @@ function lShapedTrip(): Trip {
   for (let e = 0; e <= 200; e += 10) rec = addFix(rec, asFix(offset(e, 0), (s += 2))).recording;
   rec = markStop(rec, 'Shop', s * 1000);
   for (let n = 10; n <= 200; n += 10) rec = addFix(rec, asFix(offset(200, n), (s += 2))).recording;
-  return finishRecording(rec, 'L walk', s * 1000, 'trip-l');
+  return { ...finishRecording(rec, 'L walk', s * 1000, 'trip-l'), travelMode: 'walk' };
 }
 
 describe('buildReturnRoute', () => {
@@ -165,5 +165,48 @@ describe('demo track', () => {
     const route = buildReturnRoute(trip);
     assert.deepEqual(route.stops.map((s) => s.label), ['C', 'B']);
     assert.ok(route.turns.length >= 2, 'the demo walk has corners');
+  });
+});
+
+describe('travel modes', () => {
+  /** The same L-shaped trip, made long enough (1 km legs) for driving distances. */
+  function longL(mode: 'walk' | 'drive'): Trip {
+    let rec = startRecording(0);
+    let s = 0;
+    for (let e = 0; e <= 1000; e += 20) rec = addFix(rec, asFix(offset(e, 0), (s += 2))).recording;
+    for (let n = 20; n <= 1000; n += 20) rec = addFix(rec, asFix(offset(1000, n), (s += 2))).recording;
+    return { ...finishRecording(rec, 'L', s * 1000, 'l'), travelMode: mode };
+  }
+  const warningsAt = (mode: 'walk' | 'drive') => {
+    const route = buildReturnRoute(longL(mode));
+    const spoken = new Set<string>();
+    const heard: number[] = [];
+    // Drive south along the first leg of the way back towards the corner at (1000, 0).
+    for (let n = 1000; n >= 0; n -= 10) {
+      const p = locateOnRoute(route, asFix(offset(1000, n), 0), 0);
+      if (dueCues(route, p, spoken).some((c) => c.kind === 'turn-early')) heard.push(n);
+    }
+    return heard;
+  };
+
+  it('warns about turns much earlier when driving', () => {
+    assert.equal(buildReturnRoute(longL('drive')).mode, 'drive');
+    const [walk] = warningsAt('walk');
+    const [drive] = warningsAt('drive');
+    assert.ok(walk !== undefined && walk <= 120, `walking warned ${walk} m before`);
+    assert.ok(drive !== undefined && drive >= 380, `driving warned ${drive} m before`);
+  });
+
+  it('allows a wider corridor before "off route" when driving', () => {
+    const fix = asFix(offset(1045, 500), 0); // 45 m beside the road
+    assert.equal(locateOnRoute(buildReturnRoute(longL('walk')), fix, 0).isOffRoute, true);
+    assert.equal(locateOnRoute(buildReturnRoute(longL('drive')), fix, 0).isOffRoute, false);
+  });
+
+  it('saves the mode chosen while recording', () => {
+    let rec: Recording = { ...startRecording(0), mode: 'drive' };
+    rec = addFix(rec, asFix(offset(0, 0), 1)).recording;
+    rec = addFix(rec, asFix(offset(0, 50), 4)).recording;
+    assert.equal(finishRecording(rec, 'x', 5000, 'x').travelMode, 'drive');
   });
 });

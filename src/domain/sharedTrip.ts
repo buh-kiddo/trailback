@@ -2,6 +2,7 @@ import { distanceM } from './geo.ts';
 import { decodePolyline, encodePolyline } from './polyline.ts';
 import { stopLabel } from './recorder.ts';
 import { nearestPointIndex, simplify } from './route.ts';
+import { reverseStreets } from './streets.ts';
 import { tripPath, type LatLng, type Stop, type TravelMode, type Trip } from './types.ts';
 
 /**
@@ -138,7 +139,15 @@ export function reversedTrip(trip: Trip): Trip {
   return {
     ...trip,
     points: [...trip.points].reverse(),
-    ...(trip.matched ? { matched: { ...trip.matched, path: [...trip.matched.path].reverse() } } : {}),
+    ...(trip.matched
+      ? {
+          matched: {
+            ...trip.matched,
+            path: [...trip.matched.path].reverse(),
+            ...(trip.matched.streets ? { streets: reverseStreets(trip.matched.streets, trip.matched.path.length) } : {}),
+          },
+        }
+      : {}),
     stops: [...trip.stops].reverse().map((s) => ({ ...s, pointIndex: last - s.pointIndex })),
   };
 }

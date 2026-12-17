@@ -33,6 +33,14 @@ Ordered by value to users.
 - ~~Share a trip~~ as a link ([ADR 0013](decisions/0013-share-trips-as-self-contained-links.md)), receive it, and follow it from the start.
 - Open GPX files from other apps.
 
+## Done in v0.9
+
+- ~~Street names in turn instructions~~ ([ADR 0014](decisions/0014-street-names-from-map-matching.md)).
+- ~~Trip editing~~: trim ends, remove GPS spikes, drop stops.
+- ~~Walk / ride / drive modes~~ that tune turn warnings, the off-route corridor and stop suggestions.
+
+All 15 improvements from the first review are done.
+
 ## Next
 
 - **Release signing** and a Google Play listing (private key in GitHub Secrets).
@@ -41,11 +49,9 @@ Ordered by value to users.
 - **Road directions back to the path** when far from it (a routing service such as OSRM), instead of a straight-line pointer.
 - **Backups with photos** (a .zip with the trip data and images), now that everything is in IndexedDB.
 - **Driving awareness:** flag stretches where the reverse direction may be one-way, using OpenStreetMap road tags.
-- **Trip editing:** trim the start and end, rename or move stops, delete GPS spikes.
 - **Open share links straight in the Android app** (Android App Links). Needs a site we control at the root of a domain to host `assetlinks.json`; today links open in the browser, and the app has *Paste a shared link*.
 - **Photos in shared trips**, via a file (a .zip) rather than a link.
 - **Automated UI tests** (Playwright) for the record → return flow in CI, using the simulated location source.
 
 ## Ideas to validate first
 
-- Turn-by-turn instructions read from street names (reverse geocoding)

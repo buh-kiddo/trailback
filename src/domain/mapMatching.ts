@@ -90,6 +90,8 @@ export function buildMatchQuery(chunk: readonly TrackPoint[]): { coordinates: st
     geometries: 'geojson',
     overview: 'full',
     tidy: 'true',
+    // Steps carry the name of each road, for "Turn left onto Moi Avenue".
+    steps: 'true',
     gaps: 'split',
     timestamps: timestamps.join(';'),
     radiuses: radiuses.join(';'),
@@ -97,9 +99,60 @@ export function buildMatchQuery(chunk: readonly TrackPoint[]): { coordinates: st
   return { coordinates, query: params.toString() };
 }
 
+interface OsrmStep {
+  name?: unknown;
+  ref?: unknown;
+  geometry?: { coordinates?: unknown };
+}
+
 interface OsrmMatching {
   geometry?: { coordinates?: unknown };
   confidence?: number;
+  legs?: { steps?: OsrmStep[] }[];
+}
+
+/** A matched line with the street name at each point ('' when unnamed). */
+export interface NamedPath {
+  path: LatLng[];
+  names: string[];
+}
+
+const toPoints = (coords: unknown): LatLng[] =>
+  Array.isArray(coords)
+    ? coords.flatMap((c) => (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? [{ lat: c[1], lng: c[0] }] : []))
+    : [];
+
+/** A road's name, else its number (e.g. "A104"), else ''. Trimmed and capped: the text comes from a web service. */
+const roadName = (step: OsrmStep): string => {
+  const name = typeof step.name === 'string' ? step.name.trim() : '';
+  const ref = typeof step.ref === 'string' ? step.ref.trim() : '';
+  return (name || ref).slice(0, 60);
+};
+
+/**
+ * Reads an OSRM match response with street names. The line is built from the
+ * steps (each step is one road), so every point knows its street; without
+ * steps it falls back to the overall geometry with no names. Null when nothing
+ * could be matched.
+ */
+export function parseNamedMatchResponse(json: unknown): NamedPath | null {
+  if (typeof json !== 'object' || json === null) return null;
+  const body = json as { code?: unknown; matchings?: unknown };
+  if (body.code !== 'Ok' || !Array.isArray(body.matchings)) return null;
+  const out: NamedPath = { path: [], names: [] };
+  const push = (p: LatLng, name: string) => {
+    const last = out.path[out.path.length - 1];
+    if (last && distanceM(last, p) < 0.5) return; // steps share their end points
+    out.path.push(p);
+    out.names.push(name);
+  };
+  for (const m of body.matchings as OsrmMatching[]) {
+    const steps = m.legs?.flatMap((leg) => leg.steps ?? []) ?? [];
+    const fromSteps = steps.flatMap((step) => toPoints(step.geometry?.coordinates).map((p) => ({ p, name: roadName(step) })));
+    if (fromSteps.length > 1) fromSteps.forEach(({ p, name }) => push(p, name));
+    else toPoints(m.geometry?.coordinates).forEach((p) => push(p, ''));
+  }
+  return out.path.length > 1 ? out : null;
 }
 
 /**
@@ -107,28 +160,23 @@ interface OsrmMatching {
  * order), or null when nothing could be matched.
  */
 export function parseMatchResponse(json: unknown): LatLng[] | null {
-  if (typeof json !== 'object' || json === null) return null;
-  const body = json as { code?: unknown; matchings?: unknown };
-  if (body.code !== 'Ok' || !Array.isArray(body.matchings)) return null;
-  const path: LatLng[] = [];
-  for (const m of body.matchings as OsrmMatching[]) {
-    const coords = m.geometry?.coordinates;
-    if (!Array.isArray(coords)) continue;
-    for (const c of coords) {
-      if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') path.push({ lat: c[1], lng: c[0] });
-    }
-  }
-  return path.length > 1 ? path : null;
+  return parseNamedMatchResponse(json)?.path ?? null;
 }
 
 /** Joins chunk results into one line, dropping the duplicated point where chunks meet. */
 export function stitchPaths(parts: readonly (readonly LatLng[])[]): LatLng[] {
-  const out: LatLng[] = [];
+  return stitchNamed(parts.map((path) => ({ path: [...path], names: path.map(() => '') }))).path;
+}
+
+/** stitchPaths, keeping each point's street name. */
+export function stitchNamed(parts: readonly NamedPath[]): NamedPath {
+  const out: NamedPath = { path: [], names: [] };
   for (const part of parts) {
-    part.forEach((p, i) => {
-      const prev = out[out.length - 1];
+    part.path.forEach((p, i) => {
+      const prev = out.path[out.path.length - 1];
       if (i === 0 && prev && distanceM(prev, p) < 3) return;
-      out.push(p);
+      out.path.push(p);
+      out.names.push(part.names[i] ?? '');
     });
   }
   return out;

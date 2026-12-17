@@ -1,6 +1,8 @@
 import { sideOf, type Side } from './course.ts';
 import { bearingDeg, compassName, distanceM, interpolate, projectOntoSegment } from './geo.ts';
-import type { ReturnRoute, RouteStop, Turn } from './returnRoute.ts';
+import { turnText, type ReturnRoute, type RouteStop, type Turn } from './returnRoute.ts';
+import { streetAt } from './streets.ts';
+import { MODE_PROFILE } from './modes.ts';
 import type { Fix, LatLng } from './types.ts';
 
 export const GUIDANCE = {
@@ -9,19 +11,11 @@ export const GUIDANCE = {
   searchAhead: 60,
   /** If the local search is worse than this (m), search the whole route. */
   globalSearchThresholdM: 50,
-  /** Minimum distance (m) from the path that counts as "off route". */
-  offRouteMinM: 35,
-  /** Upper cap for how much poor GPS accuracy may widen the off-route corridor. */
-  offRouteMaxM: 60,
   /**
    * Once off route, the user must come back within this share of the corridor to be "on route"
    * again. The gap (hysteresis) stops the warning flickering when walking along its edge.
    */
   rejoinFactor: 0.7,
-  /** Remaining distance (m) at which we say "you have arrived". */
-  arrivalM: 25,
-  /** Show the upcoming turn when it is closer than this (m). */
-  turnPreviewM: 250,
   /** Point the arrow at the path this many segments ahead (≈ 24 m), to smooth out wobble. */
   lookAheadSegments: 3,
   /**
@@ -61,6 +55,8 @@ export interface Progress {
   nextStop: RouteStop | undefined;
   /** Set when off route: the point on the path to head for. */
   rejoin: Rejoin | undefined;
+  /** The street the user is on, when known ('' otherwise). */
+  street: string;
 }
 
 /**
@@ -97,7 +93,9 @@ export function locateOnRoute(
   const remainingM = Math.max(0, route.totalM - alongM);
   const snapped = interpolate(path[best.segment]!, path[best.segment + 1]!, best.fraction);
 
-  const corridor = Math.min(GUIDANCE.offRouteMaxM, Math.max(GUIDANCE.offRouteMinM, fix.accuracy));
+  // Off-route distance, arrival radius and turn distances depend on how the user travels (modes.ts).
+  const profile = MODE_PROFILE[route.mode];
+  const corridor = Math.min(profile.offRouteMaxM, Math.max(profile.offRouteMinM, fix.accuracy));
   const isOffRoute = wasOffRoute ? best.distanceM > corridor * GUIDANCE.rejoinFactor : best.distanceM > corridor;
 
   const nextStop = route.stops.find((s) => s.at > alongM + 15);
@@ -117,12 +115,13 @@ export function locateOnRoute(
     remainingM,
     offsetM: best.distanceM,
     isOffRoute,
-    hasArrived: !isOffRoute && remainingM <= GUIDANCE.arrivalM,
+    hasArrived: !isOffRoute && remainingM <= profile.arrivalM,
     snapped,
     headingDeg: bearingDeg(fix, aim),
     nextTurn: route.turns.find((t) => t.at > alongM + 5),
     nextStop,
     rejoin,
+    street: streetAt(route.streets, alongM),
   };
 }
 
@@ -188,16 +187,21 @@ export function instructionFor(progress: Progress, route: ReturnRoute, formatDis
     };
   }
   const turn = progress.nextTurn;
-  if (turn && turn.at - progress.alongM <= GUIDANCE.turnPreviewM) {
+  if (turn && turn.at - progress.alongM <= MODE_PROFILE[route.mode].turnPreviewM) {
     return {
-      primary: `${turn.instruction} in ${formatDistance(turn.at - progress.alongM)}`,
+      primary: `${turnText(turn)} in ${formatDistance(turn.at - progress.alongM)}`,
       secondary: `Heading ${compassName(progress.headingDeg)}`,
     };
   }
   return {
-    primary: `Continue ${compassName(progress.headingDeg)}`,
+    primary: progress.street ? `Continue on ${progress.street}` : `Continue ${compassName(progress.headingDeg)}`,
     secondary: turn
-      ? `${formatDistance(turn.at - progress.alongM)}, then ${turn.instruction.toLowerCase()}`
+      ? `${formatDistance(turn.at - progress.alongM)}, then ${lowerFirst(turnText(turn))}`
       : `Straight on to ${destination}`,
   };
+}
+
+/** "Turn left onto Moi Avenue" → "turn left onto Moi Avenue" (street names keep their capitals). */
+export function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }

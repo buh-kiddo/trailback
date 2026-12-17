@@ -1,10 +1,8 @@
-import type { Progress } from './guidance.ts';
 import { spokenDistance } from './format.ts';
-import type { ReturnRoute, Turn } from './returnRoute.ts';
+import { turnText, type ReturnRoute, type Turn } from './returnRoute.ts';
+import { lowerFirst, type Progress } from './guidance.ts';
 
-/** Distances (m) at which a turn is announced: an early warning and a "now". */
-const EARLY_WARNING_M = 120;
-const NOW_M = 25;
+import { MODE_PROFILE } from './modes.ts';
 
 /** Something worth telling the user on the way back, spoken and/or felt. */
 export type Cue =
@@ -43,10 +41,13 @@ export function dueCues(route: ReturnRoute, progress: Progress, spoken: Set<stri
   const turn = progress.nextTurn;
   if (turn) {
     const ahead = turn.at - progress.alongM;
+    // An early warning and a "now"; how early depends on the travel mode (modes.ts).
+    const { turnEarlyM: EARLY_WARNING_M, turnNowM: NOW_M } = MODE_PROFILE[route.mode];
     const key = `turn-${Math.round(turn.at)}`;
-    if (ahead <= NOW_M) once(`${key}-now`, { kind: 'turn-now', text: `${turn.instruction} now.`, turn });
+    const onto = turn.street ? ` onto ${turn.street}` : '';
+    if (ahead <= NOW_M) once(`${key}-now`, { kind: 'turn-now', text: `${turn.instruction} now${onto}.`, turn });
     else if (ahead <= EARLY_WARNING_M) {
-      once(`${key}-early`, { kind: 'turn-early', text: `In ${roundTo(ahead, 10)} metres, ${turn.instruction.toLowerCase()}.`, turn });
+      once(`${key}-early`, { kind: 'turn-early', text: `In ${roundTo(ahead, 10)} metres, ${lowerFirst(turnText(turn))}.`, turn });
     }
   }
 

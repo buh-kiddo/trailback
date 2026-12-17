@@ -2,6 +2,20 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-17
+
+### Added
+- **Street names in directions:** "Turn right onto Moi Avenue", "Continue on A104", in the banner and the voice. Names come from the same road-matching request that snaps trips to roads ([ADR 0014](docs/decisions/0014-street-names-from-map-matching.md)). Trips snapped by earlier versions get *Snap again to add street names* in the trip menu; shared trips are snapped when added.
+- **Edit a trip:** trip menu → *Edit: trim ends, remove GPS spikes*. Cut the start or end (where recording began early or ran on), remove GPS spikes, drop stops. The map shows the result live. Stops are re-lettered, a start or end stop is added if needed, and the trip is snapped to roads again.
+- **Walk / Ride / Drive while recording**, or *Auto* (decided from your speed, as before). The mode now also sets how the way back behaves:
+
+  | | Walk | Ride | Drive |
+  |---|---|---|---|
+  | First turn warning | 120 m | 200 m | 400 m |
+  | "Turn now" | 25 m | 40 m | 70 m |
+  | Off route beyond | 35 m | 40 m | 50 m |
+  | Stop suggested after | 3 min | 3 min | 6 min (not in traffic) |
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

@@ -1,7 +1,9 @@
 import { angleDelta, bearingDeg } from './geo.ts';
 import { cumulativeDistances, nearestPointIndex, resample } from './route.ts';
 import { reversedTrip } from './sharedTrip.ts';
-import { tripPath, type LatLng, type Trip } from './types.ts';
+import { segmentNames, streetAt, streetSpans, type StreetSpan } from './streets.ts';
+import { inferTravelMode } from './mapMatching.ts';
+import { tripPath, type LatLng, type TravelMode, type Trip } from './types.ts';
 
 /** Spacing (m) of the evenly resampled return path. */
 export const RETURN_STEP_M = 8;
@@ -21,6 +23,13 @@ export interface Turn {
   side: 'left' | 'right';
   /** Ready-to-show instruction, e.g. "Turn left". */
   instruction: string;
+  /** The street you turn onto, when known and different from the one you leave. */
+  street?: string;
+}
+
+/** "Turn left onto Moi Avenue", or just "Turn left" when the street isn't known. */
+export function turnText(turn: Turn): string {
+  return turn.street ? `${turn.instruction} onto ${turn.street}` : turn.instruction;
 }
 
 export interface RouteStop {
@@ -39,6 +48,8 @@ export type RouteDirection = 'back' | 'forward';
 export interface ReturnRoute {
   tripId: string;
   direction: RouteDirection;
+  /** How the trip is travelled; sets turn-warning distances and the off-route corridor. */
+  mode: TravelMode;
   path: LatLng[];
   /** cumulative[i] = metres from the start of the return path to path[i]. */
   cumulative: number[];
@@ -46,6 +57,8 @@ export interface ReturnRoute {
   /** Stops in the order they will be passed on the way back (excluding the one you start at). */
   stops: RouteStop[];
   turns: Turn[];
+  /** Street names along the path (empty when the trip was never snapped to roads, or before v0.9). */
+  streets: StreetSpan[];
   /** The final destination (the trip's first stop, A). */
   destination: RouteStop;
 }
@@ -77,15 +90,30 @@ export function buildReturnRoute(trip: Trip): ReturnRoute {
     ? { label: first.label, name: first.name, note: first.note, photoId: first.photoId, position: { lat: first.lat, lng: first.lng }, at: totalM }
     : { label: 'A', name: 'Start', position: path[path.length - 1]!, at: totalM };
 
+  // Street names come from the roads the trip was snapped to (only when following the snapped line).
+  const matched = trip.matched && !trip.useRawPath && trip.matched.path.length > 1 ? trip.matched : undefined;
+  const streets =
+    matched?.streets?.length
+      ? streetSpans(path, cumulative, [...matched.path].reverse(), segmentNames(matched.streets, matched.path.length).reverse())
+      : [];
+  const turns = detectTurns(path, cumulative).map((turn) => {
+    // Compare the street a little before and after the turn; name it only if it changes.
+    const before = streetAt(streets, turn.at - 24);
+    const after = streetAt(streets, turn.at + 24);
+    return after && after !== before ? { ...turn, street: after } : turn;
+  });
+
   return {
     tripId: trip.id,
     direction: 'back',
+    mode: trip.travelMode ?? inferTravelMode(trip.points),
     path,
     cumulative,
     totalM,
     // Drop the stop you are standing at and the destination (it gets its own message).
     stops: stops.filter((s) => s.at > 15 && s.at < totalM - 15),
-    turns: detectTurns(path, cumulative),
+    turns,
+    streets,
     destination,
   };
 }

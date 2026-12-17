@@ -7,6 +7,8 @@ import { Icon } from './components/Icon.tsx';
 import { Dock } from './components/Dock.tsx';
 import { StopEditor } from './components/StopEditor.tsx';
 import { StopsList } from './components/StopsList.tsx';
+import { TripEditor } from './components/TripEditor.tsx';
+import type { EditResult } from './domain/tripEdit.ts';
 import { deletePhotos } from './services/storage/photoStore.ts';
 import { stopLabel } from './domain/recorder.ts';
 import { HomeScreen } from './screens/HomeScreen.tsx';
@@ -67,6 +69,9 @@ export function App({ repo }: { repo: TripRepository }) {
   >(null);
   /** Saved trip whose stops list is open. */
   const [stopsListTripId, setStopsListTripId] = useState<string | null>(null);
+  /** Saved trip being edited, and the edited version shown on the map. */
+  const [editTripId, setEditTripId] = useState<string | null>(null);
+  const [editPreview, setEditPreview] = useState<Trip | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const recorder = useRecording(repo);
@@ -347,9 +352,11 @@ export function App({ repo }: { repo: TripRepository }) {
     const forward = direction === 'forward';
     setDialog({
       title: forward ? 'Follow this trip' : 'Take me back',
-      message: forward
-        ? `Follow “${trip.name}” from ${first} to ${last}, the way it was recorded (${formatDistance(trip.distanceM)}). Start at ${first}.`
-        : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`,
+      message:
+        (forward
+          ? `Follow “${trip.name}” from ${first} to ${last}, the way it was recorded (${formatDistance(trip.distanceM)}). Start at ${first}.`
+          : `Retrace “${trip.name}” from ${last} to ${first}, the way you came (${formatDistance(trip.distanceM)}).`) +
+        ` Directions are set for ${TRAVEL_MODE_LABEL[trip.travelMode ?? inferTravelMode(trip.points)].toLowerCase()}; change it in the trip menu.`,
       actions: [
         { label: 'Cancel' },
         { label: 'Simulate', onSelect: () => startReturn(trip, true, direction) },
@@ -372,6 +379,8 @@ export function App({ repo }: { repo: TripRepository }) {
     const working = Boolean(busy[trip.id]);
     const roadAction = !trip.matched
       ? { label: 'Snap to roads', onSelect: () => void snapTrip(trip) }
+      : !trip.matched.streets && !trip.useRawPath
+        ? { label: 'Snap again to add street names', onSelect: () => void snapTrip(trip) }
       : trip.useRawPath
         ? { label: 'Follow the route snapped to roads', onSelect: () => setRawPath(trip, false) }
         : { label: 'Follow the raw GPS line instead', onSelect: () => setRawPath(trip, true) };
@@ -391,6 +400,7 @@ export function App({ repo }: { repo: TripRepository }) {
         { label: 'Share trip', onSelect: () => askShare(trip) },
         { label: 'Stops, notes & photos', onSelect: () => setStopsListTripId(trip.id) },
         { label: 'Rename', onSelect: () => askRename(trip) },
+        { label: 'Edit: trim ends, remove GPS spikes', onSelect: () => setEditTripId(trip.id) },
         { label: 'Export GPX file', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
         { label: 'Delete trip', tone: 'danger', onSelect: () => confirmDelete(trip) },
         { label: 'Close', tone: 'primary' },
@@ -478,6 +488,8 @@ export function App({ repo }: { repo: TripRepository }) {
               refreshTrips();
               setSelectedId(trip.id);
               notify(`Added “${trip.name}”. Tap Follow trip when you're at ${first?.name ?? 'the start'}.`);
+              // Match it to roads here too, for street names in the directions (quietly; it works without).
+              void snapTrip(trip, true);
             }),
         },
       ],
@@ -498,6 +510,19 @@ export function App({ repo }: { repo: TripRepository }) {
         },
       ],
     });
+
+  const saveTripEdit = (original: Trip, result: EditResult) => {
+    setEditTripId(null);
+    guarded(() => {
+      repo.save(result.trip);
+      refreshTrips();
+      notify('Trip updated');
+      const photos = result.droppedStops.flatMap((s) => (s.photoId ? [s.photoId] : []));
+      if (photos.length) void deletePhotos(photos).catch(() => undefined);
+      // The line changed, so match it to roads again (quietly; the GPS line works meanwhile).
+      if (result.pathChanged && original.matched) void snapTrip(result.trip, true);
+    });
+  };
 
   const setRawPath = (trip: Trip, useRawPath: boolean) =>
     guarded(() => {
@@ -610,6 +635,7 @@ export function App({ repo }: { repo: TripRepository }) {
 
   const selectedTrip = trips.find((t) => t.id === selectedId) ?? null;
   const stopsListTrip = stopsListTripId ? trips.find((t) => t.id === stopsListTripId) : undefined;
+  const editTrip = editTripId ? trips.find((t) => t.id === editTripId) : undefined;
   /** Map pins; the stop you are heading for is green (A on the way back, the last stop when following forward). */
   const pinsFor = (stops: readonly Stop[], destination: 'first' | 'last' = 'first'): MapPin[] => {
     const target = destination === 'first' ? 0 : stops.length - 1;
@@ -617,6 +643,10 @@ export function App({ repo }: { repo: TripRepository }) {
   };
 
   const map = useMemo(() => {
+    if (editPreview && selectedTrip) {
+      // Editing: the kept part in red over the original in grey.
+      return { track: tripPath(editPreview), walked: tripPath(selectedTrip), pins: pinsFor(editPreview.stops), fitKey: `edit-${selectedTrip.id}` };
+    }
     if (mode === 'recording' && recorder.recording) {
       return { track: recorder.recording.points, pins: pinsFor(recorder.recording.stops), fitKey: undefined };
     }
@@ -627,7 +657,7 @@ export function App({ repo }: { repo: TripRepository }) {
     }
     if (selectedTrip) return { track: tripPath(selectedTrip), pins: pinsFor(selectedTrip.stops), fitKey: `trip-${selectedTrip.id}` };
     return { fitKey: undefined };
-  }, [mode, recorder.recording, nav.route, nav.progress, returnTrip, selectedTrip]);
+  }, [mode, recorder.recording, nav.route, nav.progress, returnTrip, selectedTrip, editPreview]);
 
   const activeFix =
     mode === 'recording' ? recorder.lastFix : mode === 'returning' ? nav.lastFix : preview.active ? preview.fix : null;
@@ -666,7 +696,7 @@ export function App({ repo }: { repo: TripRepository }) {
 
   return (
     <div className="app">
-      <MapView {...map} me={me} bearing={mapBearing} rejoin={rejoin} follow={follow} onUserPan={() => setFollow(false)} bottomInset={mode === 'home' ? 360 : 260} />
+      <MapView {...map} me={me} bearing={mapBearing} rejoin={rejoin} follow={follow} onUserPan={() => setFollow(false)} bottomInset={editTrip ? Math.round(window.innerHeight * 0.58) : mode === 'home' ? 360 : 260} />
 
       <header className={`topbar${mode === 'returning' ? ' topbar--nav' : ''}`}>
         {mode === 'home' && <Brand />}
@@ -736,6 +766,7 @@ export function App({ repo }: { repo: TripRepository }) {
             suggestion={recorder.suggestion}
             onMarkStop={askStopName}
             onDismissSuggestion={recorder.dismissSuggestion}
+            onModeChange={recorder.setMode}
             onFinish={askFinish}
           />
         )}
@@ -754,6 +785,14 @@ export function App({ repo }: { repo: TripRepository }) {
         )}
       </Dock>
 
+      {editTrip && (
+        <TripEditor
+          trip={editTrip}
+          onPreview={setEditPreview}
+          onSave={(result) => saveTripEdit(editTrip, result)}
+          onCancel={() => setEditTripId(null)}
+        />
+      )}
       {stopsListTrip && !stopEditor && (
         <StopsList
           tripName={stopsListTrip.name}
