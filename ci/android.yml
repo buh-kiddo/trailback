@@ -53,7 +53,7 @@ jobs:
 
       - name: App icon
         continue-on-error: true # cosmetic: falls back to the default icon
-        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#2f6bff' --iconBackgroundColorDark '#2f6bff'
+        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#ffc93c' --iconBackgroundColorDark '#ffc93c'
 
       - name: Copy web app into Android project
         run: npx cap sync android

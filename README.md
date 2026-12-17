@@ -88,3 +88,7 @@ scripts/       Publish to GitHub (Windows and macOS/Linux); configure-android.mj
 - **It follows your recorded path.** It does not know about one-way streets; when driving, use judgement where the road rules differ in the opposite direction.
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors · Maps: [OpenFreeMap](https://openfreemap.org), © OpenMapTiles · Road matching: [OSRM (FOSSGIS)](https://routing.openstreetmap.de/about.html).
+
+## Fonts
+
+Anton and Fira Sans are bundled in `src/assets/fonts` under the SIL Open Font License 1.1 (licence texts alongside).

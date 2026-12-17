@@ -42,7 +42,7 @@ export function MapView({ track, route, walked, pins, me, bearing = 0, rejoin, f
     if (!containerRef.current) return;
     const engine = new MapEngine(
       containerRef.current,
-      { record: cssVar('--record', '#f0443a'), route: cssVar('--route', '#2f6bff'), walked: '#9aa4b5', rejoin: cssVar('--warn', '#f59e0b') },
+      { record: cssVar('--record', '#d63027'), route: cssVar('--route', '#6a4bf5'), walked: '#9aa4b5', rejoin: cssVar('--record', '#d63027') },
       () => panHandler.current?.(),
     );
     engineRef.current = engine;

@@ -1,6 +1,6 @@
 import { Icon } from '../components/Icon.tsx';
 import { RouteThumbnail } from '../components/RouteThumbnail.tsx';
-import { formatDistance } from '../domain/format.ts';
+import { formatDay, formatDistance } from '../domain/format.ts';
 import { tripPath, type Trip } from '../domain/types.ts';
 
 interface HomeScreenProps {
@@ -35,15 +35,18 @@ export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRe
         <Icon name="record" /> Start recording
       </button>
 
-      <div className="chips">
-        <button className="btn btn--pill" onClick={onDemo}>
-          <Icon name="play" size={18} /> Try the demo
+      <div className="tools">
+        <button className="tool" onClick={onDemo}>
+          <Icon name="play" size={20} />
+          Try the demo
         </button>
-        <button className="btn btn--pill" onClick={onBackup}>
-          <Icon name="download" size={18} /> Backup
+        <button className="tool" onClick={onBackup}>
+          <Icon name="download" size={20} />
+          Backup & import
         </button>
-        <button className="btn btn--pill" onClick={onAppearance} aria-label="Appearance: light or dark">
-          <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} /> Appearance
+        <button className="tool" onClick={onAppearance}>
+          <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={20} />
+          Appearance
         </button>
       </div>
 
@@ -65,12 +68,11 @@ export function HomeScreen({ trips, busy, offlineIds, selectedId, onSelect, onRe
             <li key={trip.id} className={`trip${trip.id === selectedId ? ' trip--selected' : ''}`}>
               <div className="trip__top">
                 <button className="trip__main" onClick={() => onSelect(trip)} aria-pressed={trip.id === selectedId}>
-                  <RouteThumbnail points={tripPath(trip)} />
+                  <RouteThumbnail points={tripPath(trip)} size={64} />
                   <span className="trip__text">
                     <strong>{trip.name}</strong>
                     <span className="trip__meta">
-                      {formatDistance(trip.distanceM)} · {trip.stops.length} stops ·{' '}
-                      {new Date(trip.startedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                      {formatDistance(trip.distanceM)}, {trip.stops.length} stops, {formatDay(trip.receivedAt ?? trip.startedAt)}
                     </span>
                     <TripTags trip={trip} busy={busy[trip.id]} offline={offlineIds.has(trip.id)} />
                   </span>

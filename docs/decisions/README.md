@@ -19,3 +19,4 @@ Each file records one significant technical decision: the context, what was deci
 | [0013](0013-share-trips-as-self-contained-links.md) | Share trips as self-contained links | Accepted |
 | [0014](0014-street-names-from-map-matching.md) | Street names from the map-matching request | Accepted |
 | [0015](0015-turn-timing-and-confirmation.md) | Turn timing: allow for lag, confirm turns before moving on | Accepted |
+| [0016](0016-wayfinding-signage-design.md) | Visual design: wayfinding signage | Accepted |

@@ -309,3 +309,19 @@ Report: "it told me to turn with 20 m away", and after leaving the path and comi
 
    Iterating against the side-street runs went from 6/12 to 8/12, then 10/12 once turns needed movement along the path, and 11/12 once moving back counted.
 4. **After:** "now" is said 8–9 m before the corner, and the screen shows 0–1 m at it. Five new unit tests cover the situations; 120 tests pass.
+
+## 17 December 2026: review and v0.10 redesign
+
+1. **Review:**
+   - Every flow was run on a phone-sized screen in light and dark (13 screens each), plus a wide screen. No errors.
+   - The review is summarised in [ADR 0016](decisions/0016-wayfinding-signage-design.md).
+   - Found without a device, to check on the phone:
+     - voice uses the browser's speech feature, which Android's in-app web view probably lacks;
+     - GPX export and backup use browser downloads, which probably do nothing in the Android app.
+
+     Both need native plugins; they are the next work items.
+2. **Redesign** ("wayfinding signage"): a yellow instruction sign, Anton and Fira Sans (bundled), the jacaranda violet route, flat colours, a grouped trip menu with icons, a home tool row, and a new icon.
+3. **Checks:**
+   - Contrast was calculated for every text and fill pair. Red and green fills were darkened, and lighter text variants added for dark mode, to meet 4.5:1.
+   - The screen tour was re-run in both themes and on a wide screen, with no errors.
+   - All 120 tests pass.

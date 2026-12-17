@@ -2,6 +2,24 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-17
+
+### Changed: new look ("wayfinding signage", [ADR 0016](docs/decisions/0016-wayfinding-signage-design.md))
+- **The instruction is now a road sign:** a signal-yellow plate with an ink keyline, a big condensed distance and the instruction in bold. Ink on yellow is 10.7:1 contrast, readable in full sun. It turns red when you're off the path and green when you arrive.
+- **New colours, each with one meaning:** red for recording, jacaranda violet for the way back, green for where you're heading, yellow for what to do now. The light theme uses a cool grey-green background.
+- **New type:** Anton (condensed, sign-like) for distances, big numbers and the wordmark; Fira Sans for everything else.
+- **Trip menu** grouped by purpose (go, tidy up, roads and maps, files) with icons; *Close* is now a quiet button instead of the main action.
+- **Home:** *Try the demo*, *Backup & import* and *Appearance* sit in one row of equal buttons, so they no longer wrap.
+- Flat colours instead of gradients and glows; fewer, softer shadows; corner rounding by importance.
+- New app icon: a yellow trail sign with the trip line.
+
+### Fixed
+- **Fonts now work offline.** The app loaded Inter from Google's servers, so with no signal it fell back to a plain system font. Fonts are now bundled (about 125 KB, SIL Open Font License; licence texts in `src/assets/fonts`).
+- The "Saved" message no longer covers open menus or the app name. Menus leave room for it and scroll if long.
+- Dates read day first ("17 Dec 2026, 10:56" instead of "12/17/2026, 10:56:20 AM").
+- Buttons in the top bar and the panel handle are at least 44 px tall, the comfortable thumb size.
+- Text and button colours meet WCAG AA contrast (4.5:1) in both themes. Darker red and green fills; separate lighter red and violet for coloured text in dark mode.
+
 ## [0.9.3] - 2026-12-17
 
 ### Added

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapView, type MapPin } from './components/MapView.tsx';
-import { Dialog, type DialogSpec } from './components/Dialog.tsx';
+import { Dialog, type DialogAction, type DialogSpec } from './components/Dialog.tsx';
 import { GpsBadge } from './components/GpsBadge.tsx';
 import { Brand } from './components/Brand.tsx';
 import { Icon } from './components/Icon.tsx';
@@ -27,7 +27,7 @@ import { gpxToTrip, tripToGpx } from './domain/gpx.ts';
 import { tripFromSharedPayload } from './domain/sharedTrip.ts';
 import { shareLink, shareLinkFor } from './services/share.ts';
 import { sharedDataIn, unpackSharedData } from './services/shareLink.ts';
-import { formatDistance } from './domain/format.ts';
+import { formatDateTime, formatDistance } from './domain/format.ts';
 import { tripPath, type LatLng, type Stop, type StopDetails, type Trip, type TravelMode } from './domain/types.ts';
 import { inferTravelMode, TRAVEL_MODE_LABEL } from './domain/mapMatching.ts';
 import { previewLocationSource, tripLocationSource } from './services/location/index.ts';
@@ -381,33 +381,41 @@ export function App({ repo }: { repo: TripRepository }) {
     setSelectedId(trip.id);
     const mode = trip.travelMode ?? inferTravelMode(trip.points);
     const working = Boolean(busy[trip.id]);
-    const roadAction = !trip.matched
-      ? { label: 'Snap to roads', onSelect: () => void snapTrip(trip) }
+    const roadAction: DialogAction = !trip.matched
+      ? { label: 'Snap to roads', icon: 'road', groupStart: true, onSelect: () => void snapTrip(trip) }
       : !trip.matched.streets && !trip.useRawPath
-        ? { label: 'Snap again to add street names', onSelect: () => void snapTrip(trip) }
-      : trip.useRawPath
-        ? { label: 'Follow the route snapped to roads', onSelect: () => setRawPath(trip, false) }
-        : { label: 'Follow the raw GPS line instead', onSelect: () => setRawPath(trip, true) };
+        ? { label: 'Snap again to add street names', icon: 'road', groupStart: true, onSelect: () => void snapTrip(trip) }
+        : trip.useRawPath
+          ? { label: 'Follow the route snapped to roads', icon: 'road', groupStart: true, onSelect: () => setRawPath(trip, false) }
+          : { label: 'Follow the raw GPS line instead', icon: 'road', groupStart: true, onSelect: () => setRawPath(trip, true) };
+    const first = trip.stops[0]?.label ?? 'start';
+    const last = trip.stops[trip.stops.length - 1]?.label ?? 'end';
     const credits = trip.matched
       ? ` Roads matched by ${MATCH_PROVIDER.name}. Map data © OpenStreetMap contributors; spot a mistake? openstreetmap.org/fixthemap`
       : '';
     setDialog({
       title: trip.name,
-      message: `${formatDistance(trip.distanceM)} · ${trip.stops.length} stops · ${TRAVEL_MODE_LABEL[mode]} · ${trip.receivedAt ? 'received' : 'recorded'} ${new Date(trip.receivedAt ?? trip.startedAt).toLocaleString()}.${credits}`,
+      message: `${formatDistance(trip.distanceM)}, ${trip.stops.length} stops, ${TRAVEL_MODE_LABEL[mode].toLowerCase()}. ${trip.receivedAt ? 'Received' : 'Recorded'} ${formatDateTime(trip.receivedAt ?? trip.startedAt)}.${credits}`,
       layout: 'list',
+      // Grouped by what you want to do: go, tidy up, roads and maps, files. Close is quiet.
       actions: [
-        ...(working ? [] : [roadAction, { label: `Travel mode: ${TRAVEL_MODE_LABEL[mode]}`, onSelect: () => askTravelMode(trip) }]),
-        ...(working ? [] : [{ label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', onSelect: () => void saveMapOffline(trip) }]),
         trip.receivedAt
-          ? { label: `Way back (${trip.stops[trip.stops.length - 1]?.label ?? 'end'} → ${trip.stops[0]?.label ?? 'start'})`, onSelect: () => askTakeBack(trip, 'back') }
-          : { label: `Follow from the start (${trip.stops[0]?.label ?? 'start'} → ${trip.stops[trip.stops.length - 1]?.label ?? 'end'})`, onSelect: () => askTakeBack(trip, 'forward') },
-        { label: 'Share trip', onSelect: () => askShare(trip) },
-        { label: 'Stops, notes & photos', onSelect: () => setStopsListTripId(trip.id) },
-        { label: 'Rename', onSelect: () => askRename(trip) },
-        { label: 'Edit: trim ends, remove GPS spikes', onSelect: () => setEditTripId(trip.id) },
-        { label: 'Export GPX file', onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
-        { label: 'Delete trip', tone: 'danger', onSelect: () => confirmDelete(trip) },
-        { label: 'Close', tone: 'primary' },
+          ? { label: `Way back (${last} to ${first})`, icon: 'back', onSelect: () => askTakeBack(trip, 'back') }
+          : { label: `Follow from the start (${first} to ${last})`, icon: 'play', onSelect: () => askTakeBack(trip, 'forward') },
+        { label: 'Share trip', icon: 'share', onSelect: () => askShare(trip) },
+        { label: 'Stops, notes & photos', icon: 'pin', groupStart: true, onSelect: () => setStopsListTripId(trip.id) },
+        { label: 'Trim ends, clean up GPS', icon: 'scissors', onSelect: () => setEditTripId(trip.id) },
+        { label: 'Rename', icon: 'pencil', onSelect: () => askRename(trip) },
+        ...(working
+          ? []
+          : [
+              roadAction,
+              { label: `Travel mode: ${TRAVEL_MODE_LABEL[mode]}`, icon: 'mode', onSelect: () => askTravelMode(trip) } satisfies DialogAction,
+              { label: offlineIds.has(trip.id) ? 'Update offline map' : 'Save map for offline use', icon: 'map', onSelect: () => void saveMapOffline(trip) } satisfies DialogAction,
+            ]),
+        { label: 'Export GPX file', icon: 'file', groupStart: true, onSelect: () => downloadText(`${safeFileName(trip.name)}.gpx`, tripToGpx(trip), 'application/gpx+xml') },
+        { label: 'Delete trip', icon: 'trash', tone: 'danger', onSelect: () => confirmDelete(trip) },
+        { label: 'Close', tone: 'quiet', groupStart: true },
       ],
     });
   };
@@ -589,22 +597,25 @@ export function App({ repo }: { repo: TripRepository }) {
         'Trips are stored on this phone only. Save a backup file to keep them safe or move them to another phone (it includes stop notes but not photos). You can also add a trip someone shared with you, or open a GPX file from another app.',
       layout: 'list',
       actions: [
-        { label: 'Close' },
+        {
+          label: 'Save backup',
+          icon: 'download',
+          tone: 'primary',
+          onSelect: () => downloadText('trailback-backup.json', JSON.stringify(repo.list(), null, 1), 'application/json'),
+        },
+        { label: 'Restore or open GPX', icon: 'file', onSelect: () => fileInputRef.current?.click() },
+        { label: 'Paste a shared link', icon: 'link', onSelect: askPasteLink },
         {
           label: 'Clear offline maps',
+          icon: 'layers',
+          groupStart: true,
           onSelect: () =>
             void clearOfflineMaps().then(() => {
               setOfflineIds(new Set());
               notify('Offline maps cleared');
             }),
         },
-        { label: 'Paste a shared link', onSelect: askPasteLink },
-        { label: 'Restore or open GPX', onSelect: () => fileInputRef.current?.click() },
-        {
-          label: 'Save backup',
-          tone: 'primary',
-          onSelect: () => downloadText('trailback-backup.json', JSON.stringify(repo.list(), null, 1), 'application/json'),
-        },
+        { label: 'Close', tone: 'quiet', groupStart: true },
       ],
     });
 
@@ -616,6 +627,7 @@ export function App({ repo }: { repo: TripRepository }) {
       layout: 'list',
       actions: (['system', 'light', 'dark'] as const satisfies readonly ThemeChoice[]).map((choice) => ({
         label: `${THEME_LABEL[choice]}${choice === chosen ? ' ✓' : ''}`,
+        icon: choice === 'light' ? ('sun' as const) : choice === 'dark' ? ('moon' as const) : ('layers' as const),
         tone: choice === chosen ? ('primary' as const) : ('plain' as const),
         onSelect: () => setThemeChoice(choice),
       })),

@@ -9,7 +9,7 @@ export type Theme = 'light' | 'dark';
 
 const KEY = 'trailback.theme';
 /** Browser bar colour per theme (matches --bg in styles.css). */
-const BAR_COLOUR: Record<Theme, string> = { light: '#eef1f6', dark: '#0b0f17' };
+const BAR_COLOUR: Record<Theme, string> = { light: '#f3f4f0', dark: '#121a22' };
 
 const phoneDark = typeof window === 'undefined' ? null : window.matchMedia('(prefers-color-scheme: dark)');
 const listeners = new Set<(theme: Theme) => void>();

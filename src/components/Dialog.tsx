@@ -1,8 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Icon, type IconName } from './Icon.tsx';
+
 
 export interface DialogAction {
   label: string;
-  tone?: 'primary' | 'danger' | 'plain';
+  /** 'quiet' is a low-key closing action (e.g. Close at the end of a menu). */
+  tone?: 'primary' | 'danger' | 'plain' | 'quiet';
+  /** Shown before the label in list menus. */
+  icon?: IconName;
+  /** In list menus, starts a new group of related actions (extra space above). */
+  groupStart?: boolean;
   /** Receives the text field's value when the dialog has one. */
   onSelect?: (value: string) => void;
 }
@@ -75,9 +82,10 @@ export function Dialog({ spec, onClose }: DialogProps) {
               key={action.label}
               ref={i === 0 ? firstButtonRef : undefined}
               type={i === spec.actions.length - 1 ? 'submit' : 'button'}
-              className={`btn btn--${action.tone ?? 'plain'}`}
+              className={`btn btn--${action.tone ?? 'plain'}${action.groupStart ? ' btn--group-start' : ''}`}
               onClick={i === spec.actions.length - 1 ? undefined : () => run(action)}
             >
+              {action.icon && <Icon name={action.icon} size={20} />}
               {action.label}
             </button>
           ))}
