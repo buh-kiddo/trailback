@@ -42,6 +42,16 @@ export const GUIDANCE = {
   /** Never move the user ahead by more than this (m). */
   maxLeadM: 15,
   /**
+   * Coming back to the path more than this far (m) past a turn not yet taken means the user skipped
+   * it (cut through elsewhere), so it is dropped. Closer than this, they are back at its corner.
+   */
+  rejoinSkipM: 25,
+  /** "Moving away from the path": direction of travel within this angle of the line from the path to the user. */
+  awayAngleDeg: 50,
+  /** Early off-route needs at least this many times the GPS accuracy as distance, and this share of it as growth. */
+  earlyAccuracyFactor: 1.4,
+  earlyGrowthAccuracyFactor: 0.6,
+  /**
    * On the path but this far (m) behind the furthest point reached, or walking against the path's direction:
    * the user went back, so turns ahead count again.
    */
@@ -82,6 +92,8 @@ export interface Progress {
    * GUIDANCE.turnPassedM) are taken. Pass it back in with the next fix.
    */
   confirmedM: number;
+  /** While the user moves away from the path: their distance from it when that began. Pass it back in. */
+  awayFromM: number | undefined;
 }
 
 /** What locateOnRoute remembers between fixes, beyond the segment. */
@@ -90,6 +102,13 @@ export interface Tracking {
   speedMps?: number;
   /** Progress.confirmedM from the previous fix. */
   confirmedM?: number;
+  /** Progress.awayFromM from the previous fix. */
+  awayFromM?: number;
+  /**
+   * The phone's own accuracy for this fix (m), before smoothing. Smoothing tightens the reported
+   * accuracy, but a poor fix still wanders, so early off-route uses the phone's figure.
+   */
+  gpsAccuracyM?: number;
 }
 
 /**
@@ -129,7 +148,21 @@ export function locateOnRoute(
   // Off-route distance, arrival radius and turn distances depend on how the user travels (modes.ts).
   const profile = MODE_PROFILE[route.mode];
   const corridor = Math.min(profile.offRouteMaxM, Math.max(profile.offRouteMinM, fix.accuracy));
-  const isOffRoute = wasOffRoute ? best.distanceM > corridor * GUIDANCE.rejoinFactor : best.distanceM > corridor;
+  // Moving away from the path (heading roughly along the line from the path to the user)? Then
+  // don't wait for the full corridor: a growing distance while heading away is enough.
+  const awayBearing = bearingDeg(snapped, fix);
+  const away =
+    courseDeg !== undefined && best.distanceM >= 5 && Math.abs(angleDelta(courseDeg, awayBearing)) < GUIDANCE.awayAngleDeg;
+  const awayFromM = away ? Math.min(tracking.awayFromM ?? best.distanceM, best.distanceM) : undefined;
+  // Poor GPS wanders further, so it needs more evidence: the thresholds grow with the phone's accuracy.
+  const gpsAccuracy = Math.max(fix.accuracy, tracking.gpsAccuracyM ?? 0);
+  const earlyOff =
+    away &&
+    best.distanceM >= Math.max(profile.earlyOffM, gpsAccuracy * GUIDANCE.earlyAccuracyFactor) &&
+    best.distanceM - awayFromM! >= Math.max(profile.earlyGrowthM, gpsAccuracy * GUIDANCE.earlyGrowthAccuracyFactor);
+  const isOffRoute = wasOffRoute
+    ? best.distanceM > corridor * GUIDANCE.rejoinFactor || (away && best.distanceM > profile.earlyOffM * GUIDANCE.rejoinFactor)
+    : best.distanceM > corridor || earlyOff;
 
   // Allow for GPS and smoothing lag: on the path and moving along it, the user is a little further on.
   const speed = tracking.speedMps ?? 0;
@@ -151,7 +184,10 @@ export function locateOnRoute(
     confirmedM = alongM;
   } else if (!isOffRoute) {
     const pending = route.turns.find((t) => t.at + GUIDANCE.turnPassedM > previousConfirmedM);
-    confirmedM = Math.max(previousConfirmedM, alongPath ? alongM : Math.min(alongM, pending?.at ?? Infinity));
+    // Back on the path well past a turn not yet taken (cut through elsewhere): that turn is skipped,
+    // never repeated. Field test 3: rejoining ahead repeated the command from where the user left.
+    const skippedIt = wasOffRoute && pending !== undefined && alongM > pending.at + GUIDANCE.rejoinSkipM;
+    confirmedM = Math.max(previousConfirmedM, alongPath || skippedIt ? alongM : Math.min(alongM, pending?.at ?? Infinity));
   }
 
   const nextStop = route.stops.find((s) => s.at > alongM + 15);
@@ -179,6 +215,7 @@ export function locateOnRoute(
     rejoin,
     street: streetAt(route.streets, alongM),
     confirmedM,
+    awayFromM,
   };
 }
 

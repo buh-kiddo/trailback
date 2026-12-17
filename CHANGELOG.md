@@ -2,6 +2,17 @@
 
 All notable changes to this project. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.1] - 2026-12-17
+
+### Fixed
+Field test 3 ("Test 3 WTE", a 500 m walk, with screenshots): "it took about 40 m to notice", and after rejoining the route further ahead, "it gave me the same command from where I deviated". Both were reproduced on the trip's shape with realistic GPS error.
+- **Leaving the path is noticed sooner.** Off route used to mean only "more than 35 m from the path" (walking). Now it also counts *moving away* from the path:
+  - heading within 50° of the line from the path to you;
+  - at least 15 m off, and 8 m further than when you started moving away (riding 20/10 m, driving 30/15 m).
+
+  Walking straight past a missed turn is now flagged after 21–31 m instead of 40–52 m. With poor GPS the thresholds grow with the phone's reported accuracy. In 320 simulated walks along the path, with typical GPS error from 3.5 to 14 m, there were no false alarms.
+- **A skipped turn is no longer repeated.** Rejoining more than 25 m past a turn you didn't take now drops that turn, so the app goes on to the next one. Closer than that, you're back at its corner and it is still given. In 16 simulated detours that rejoin past a turn, the old command came back in 9 before and none now. Returning to a corner from a side street still works (11 of 12).
+
 ## [0.11.0] - 2026-12-17
 
 ### Added

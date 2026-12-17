@@ -34,3 +34,12 @@ At a junction, split-second instructions must be right. A simulation of that tri
   - returns to a corner from a side street give the right instruction 11 times in 12 (was 6).
 - The remaining case is GPS error placing the walker on the next street, already facing the new way. Showing the following instruction is then consistent with the way they face.
 - The lead assumes typical phone lag; field tests may tune `lagSecondsSlow` (`domain/guidance.ts`).
+
+## Amendment (v0.11.1, field test 3)
+
+- **Rejoining past a turn skips it:** if the user comes back to the path more than 25 m past a turn not yet taken, that turn is dropped. Before this, coming back across the path kept it pending and repeated its command.
+- **Early off-route:** moving away from the path (heading within 50° of the line from the path to the user) counts as off route once the user is at least 15 m off and 8 m further away than when this began (walking; per mode in `modes.ts`). Both thresholds scale with the phone's raw GPS accuracy.
+- Simulated on the field-test trip:
+  - missed turns are noticed after 21–31 m (was 40–52 m);
+  - 0 of 16 rejoins repeat the skipped command (was 9);
+  - no false alarms in 320 walks along the path with GPS error up to about 14 m.

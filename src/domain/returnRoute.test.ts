@@ -275,3 +275,55 @@ describe('going back along the path', () => {
     assert.equal(p.nextTurn?.side, 'right', 'the right turn is ahead again');
   });
 });
+
+describe('field test 3: leaving the path and rejoining ahead', () => {
+  // The L-shaped way back: 200 m south, then right (west) at the corner (200, 0).
+  const route = buildReturnRoute(lShapedTrip());
+  const fixAt = (east: number, north: number, accuracy = 5) => ({ ...offset(east, north), accuracy, timestamp: 0 });
+  type State = ReturnType<typeof locateOnRoute>;
+  const step = (s: State | null, east: number, north: number, course: number, gpsAccuracyM = 5): State =>
+    locateOnRoute(route, fixAt(east, north), s?.segmentIndex ?? 0, s?.isOffRoute ?? false, course, {
+      speedMps: 1.4,
+      confirmedM: s?.confirmedM,
+      awayFromM: s?.awayFromM,
+      gpsAccuracyM,
+    });
+
+  it('notices within about 20 m when the user walks straight past the corner', () => {
+    let s: State | null = null;
+    for (let n = 60; n >= 0; n -= 5) s = step(s, 200, n, 180);
+    let noticedAfter: number | undefined;
+    for (let past = 5; past <= 40 && noticedAfter === undefined; past += 5) {
+      s = step(s, 200, -past, 180);
+      if (s.isOffRoute) noticedAfter = past;
+    }
+    assert.ok(noticedAfter !== undefined && noticedAfter <= 20, `noticed after ${noticedAfter} m (the corridor alone needs 35 m)`);
+  });
+
+  it('waits for more evidence when the phone reports poor accuracy', () => {
+    let s: State | null = null;
+    for (let n = 60; n >= 0; n -= 5) s = step(s, 200, n, 180, 25);
+    for (const past of [5, 10, 15, 20]) s = step(s, 200, -past, 180, 25);
+    assert.equal(s!.isOffRoute, false, 'with ±25 m GPS, 20 m beyond the corner is not yet proof');
+  });
+
+  it('does not call it off route when walking along the path with sideways GPS wobble', () => {
+    let s: State | null = null;
+    for (let n = 200; n >= 10; n -= 5) {
+      s = step(s, 200 + (n % 20 === 0 ? 12 : -8), n, 180);
+      assert.equal(s.isOffRoute, false, `at ${n} m`);
+    }
+  });
+
+  it('rejoining well past the corner skips the missed turn instead of repeating it', () => {
+    let s: State | null = null;
+    for (let n = 60; n >= 0; n -= 5) s = step(s, 200, n, 180);
+    // Straight on past the corner, then cut across west to rejoin the westbound street 60 m along.
+    for (const [e, n] of [[200, -10], [200, -25], [200, -40], [180, -40], [160, -30], [145, -15], [140, -3]] as const) {
+      s = step(s, e, n, 250);
+    }
+    assert.equal(s!.isOffRoute, false);
+    assert.equal(s!.nextTurn, undefined, 'the right turn at the corner is behind, not repeated');
+    assert.doesNotMatch(instructionFor(s!, route, formatDistance).primary, /Turn right/);
+  });
+});

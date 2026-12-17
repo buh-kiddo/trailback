@@ -344,3 +344,26 @@ Report: "it told me to turn with 20 m away", and after leaving the path and comi
    - the documented OSRM route response shape.
 
    A browser run checked the tags, the menu, the dialog wording, guidance on the planned route ("Continue on Thika Road"), switching to retracing, and the screen-off notice. No errors.
+
+## 17 December 2026: v0.11.1 field test 3
+
+"Test 3 WTE", a 500 m walk on the website, with screenshots. Reports: off route noticed only after ~40 m; after rejoining ahead, the command from where the user left the path came back.
+
+1. **Reproduced** on the trip's shape, with GPS error and 1 s delay, through the real smoothing, guidance and voice code:
+   - Missing a turn was noticed after 40–52 m.
+   - In 16 detours that leave the path 40 m before a turn and rejoin 50 m past it, the skipped turn's command came back in 9.
+   - The screenshots also show "Now · Turn right" while 25 m beside the path.
+2. **Cause of the repeat:** this morning's fix (ADR 0015) keeps a turn until the user moves *along* the path past it. Rejoining across the path, well past the turn, it was still the "pending" turn.
+3. **Fixes:**
+   - A turn is skipped when rejoining more than 25 m past it.
+   - Early off-route: moving away from the path, with distance and growth thresholds per mode that scale with the phone's raw accuracy (`Tracking.gpsAccuracyM`).
+
+     The first version used the *smoothed* accuracy, which is much tighter than the phone's. It gave false alarms in 4–7 of 20 walks with very poor GPS, against none for the old rule. Using the phone's own figure brought that to none.
+4. **After:**
+   - missed turns are noticed after 21–31 m;
+   - 0 of 16 detours repeat the skipped turn;
+   - 0 false alarms in 320 simulated walks (typical GPS error 3.5–14 m);
+   - corner returns 11 of 12;
+   - turn timing unchanged.
+
+   Four unit tests were added (137 total).

@@ -63,6 +63,7 @@ export function useReturnNavigation() {
       let segment = 0;
       let wasOffRoute = false;
       let confirmedM = 0;
+      let awayFromM: number | undefined;
       const smoother = createSmoother();
       const course = createCourseTracker();
       setRoute(next);
@@ -84,10 +85,11 @@ export function useReturnNavigation() {
           setLastFix(fix);
           // Direction of travel, so an off-route user can be told "the path is on your left".
           const heading = course.next(fix);
-          const p = locateOnRoute(next, fix, segment, wasOffRoute, heading?.deg, { speedMps: heading?.speedMps, confirmedM });
+          const p = locateOnRoute(next, fix, segment, wasOffRoute, heading?.deg, { speedMps: heading?.speedMps, confirmedM, awayFromM, gpsAccuracyM: raw.accuracy });
           segment = p.segmentIndex;
           wasOffRoute = p.isOffRoute;
           confirmedM = p.confirmedM;
+          awayFromM = p.awayFromM;
           setProgress(p);
           const cues = dueCues(next, p, spoken);
           if (cues.length) {
